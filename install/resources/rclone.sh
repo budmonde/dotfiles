@@ -28,15 +28,16 @@ installer_status() {
         printf 'unsupported\n'
         return
     fi
-    local candidate installed
-    candidate="$binary"
-    [ -x "$candidate" ] || candidate="$(command -v rclone || true)"
-    if [ -z "$candidate" ]; then
+    if [ ! -x "$binary" ]; then
         printf 'absent\n'
         return
     fi
-    installed="$("$candidate" version 2>/dev/null | head -1 | awk '{ print $2 }' | sed 's/^v//')"
-    installer_version_state "$installed" ""
+    local reported
+    if reported="$("$binary" version 2>/dev/null)" && [[ "$reported" == 'rclone v'* ]]; then
+        printf 'current\n'
+    else
+        printf 'drifted\n'
+    fi
 }
 
 install_rclone() {
@@ -48,6 +49,13 @@ install_rclone() {
     }
     if [ -z "$version" ]; then
         version="$(installer_github_latest_version rclone/rclone || true)"
+        if [ -z "$version" ]; then
+            local release
+            release="$(curl -fsSL https://downloads.rclone.org/version.txt)" || return
+            if [[ "$release" =~ ^rclone[[:space:]]v([0-9]+[.][0-9]+[.][0-9]+)$ ]]; then
+                version="${BASH_REMATCH[1]}"
+            fi
+        fi
     fi
     [ -n "$version" ] || {
         installer_note 'Could not resolve an rclone release version'
@@ -56,16 +64,16 @@ install_rclone() {
     version="${version#v}"
 
     local temporary filename
-    temporary="$(mktemp -d)"
+    temporary="$(mktemp -d)" || return
     trap 'rm -rf "$temporary"' RETURN
     filename="rclone-v${version}-${os}-${arch}.zip"
-    curl -fsSL "https://github.com/rclone/rclone/releases/download/v${version}/${filename}" -o "$temporary/rclone.zip"
-    unzip -q "$temporary/rclone.zip" -d "$temporary"
-    "$temporary"/rclone-*/rclone version >&2
-    mkdir -p "$bin_dir"
-    mv "$temporary"/rclone-*/rclone "$binary.new.$$"
-    chmod +x "$binary.new.$$"
-    mv -f "$binary.new.$$" "$binary"
+    curl -fsSL "https://github.com/rclone/rclone/releases/download/v${version}/${filename}" -o "$temporary/rclone.zip" || return
+    unzip -q "$temporary/rclone.zip" -d "$temporary" || return
+    "$temporary"/rclone-*/rclone version >&2 || return
+    mkdir -p "$bin_dir" || return
+    mv "$temporary"/rclone-*/rclone "$binary.new.$$" || return
+    chmod +x "$binary.new.$$" || return
+    mv -f "$binary.new.$$" "$binary" || return
     trap - RETURN
     rm -rf "$temporary"
 }
@@ -74,7 +82,10 @@ installer_apply() {
     local state
     state="$(installer_status)"
     case "$state" in
-        absent) install_rclone ''; installer_status ;;
+        absent|drifted)
+            install_rclone '' || return
+            installer_status
+            ;;
         *) printf '%s\n' "$state" ;;
     esac
 }
@@ -84,7 +95,7 @@ installer_upgrade() {
         printf 'unsupported\n'
         return
     fi
-    install_rclone "$1"
+    install_rclone "$1" || return
     installer_status
 }
 
