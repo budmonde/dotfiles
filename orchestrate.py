@@ -288,12 +288,26 @@ def run_test(repo_root: Path, configs: Sequence[str], arguments: Sequence[str]) 
     for config in configs:
         invocation.extend(("--config", str(repo_root / config)))
     invocation.extend(arguments)
-    return subprocess.run(
+    result = subprocess.run(
         invocation,
         cwd=str(repo_root),
         check=False,
         env=environment,
-    ).returncode
+    )
+    hook = environment.get("DOTFILES_TEST_POST_HOOK")
+    partial_or_listing = any(
+        argument.split("=", 1)[0] in {"--check", "--list-checks", "--help", "-h"}
+        for argument in arguments
+    )
+    if hook and result.returncode in {0, 1} and not partial_or_listing:
+        hook_environment = {**environment, "DOTFILES_TEST_EXIT_CODE": str(result.returncode)}
+        try:
+            hook_result = subprocess.run([hook], cwd=str(repo_root), env=hook_environment, check=False)
+            if hook_result.returncode:
+                print("warning: post-test hook exited with {}".format(hook_result.returncode), file=sys.stderr)
+        except OSError as error:
+            print("warning: could not run post-test hook: {}".format(error), file=sys.stderr)
+    return result.returncode
 
 
 def propagate_returncode(returncode: int) -> int:

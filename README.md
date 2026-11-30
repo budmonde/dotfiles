@@ -132,6 +132,12 @@ The default output shows one color-coded status line for every group, expands fa
 Pass `--verbose` to add detailed diagnostics, durations, and unexpected tracebacks.
 Status labels use terminal colors automatically; set `NO_COLOR` to disable them.
 
+Set `DOTFILES_TEST_POST_HOOK` to an executable path to run it after a completed full-suite test run from either launcher, including runs with failed checks.
+The hook runs in the tested repository with the resolved environment, including `ENVTEST_LOG_DIRECTORY`, `ENVTEST_MACHINE_ID`, and `DOTFILES_TEST_EXIT_CODE`.
+It receives no arguments and runs without shell command parsing.
+Targeted checks, listing, help, and invocation errors skip the hook.
+Hook failures produce warnings and preserve the environment test's exit status.
+
 The generic test engine is pinned as the `envtest/` submodule.
 The root `orchestrate.py` control plane owns recipe selection for both installation and testing.
 Its test adapter passes the selected YAML files to envtest explicitly.
