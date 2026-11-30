@@ -132,6 +132,7 @@ local filesystem_plugins = {
             local use_nerd_fonts = vim.g.use_nerd_fonts ~= 0
             local nvim_tree_api = require("nvim-tree.api")
             local fugitive_tree = require("config.fugitive.nvim_tree")
+            local fit_tree_width = false
 
             local function on_attach(buffer)
                 nvim_tree_api.config.mappings.default_on_attach(buffer)
@@ -139,6 +140,13 @@ local filesystem_plugins = {
                     vim.keymap.set("n", lhs, command, { buffer = buffer, desc = description, silent = true })
                 end
 
+                map("<leader>w", function()
+                    fit_tree_width = not fit_tree_width
+                    nvim_tree_api.tree.resize({
+                        width = fit_tree_width and { min = 40, max = -1, padding = 1, lines_excluded = {} } or 40,
+                    })
+                    nvim_tree_api.tree.reload()
+                end, "Toggle tree width to fit visible text")
                 map("<leader>gs", fugitive_tree.open_selected_status, "Git status for selected repository")
                 map("<leader>gc", fugitive_tree.open_selected_log, "Git commit log for selected repository")
                 map("<leader>gl", fugitive_tree.open_selected_smartlog, "Git smartlog for selected repository")
