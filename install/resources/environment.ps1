@@ -39,7 +39,7 @@ if ($path -and ($value -eq '~' -or $value.StartsWith('~/') -or $value.StartsWith
     }
 }
 if ($path) {
-    $value = [IO.Path]::GetFullPath($value)
+    $value = [IO.Path]::GetFullPath([Environment]::ExpandEnvironmentVariables($value))
 }
 
 Invoke-DotbotInstaller {

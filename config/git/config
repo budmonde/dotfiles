@@ -4,8 +4,6 @@
 
 [core]
 	editor = vi
-	excludesfile = ~/.config/git/ignore
-	attributesfile = ~/.config/git/attributes
 	fsmonitor = true
 	untrackedCache = true
 	autocrlf = false
@@ -103,7 +101,7 @@
 
 # WSL: repos on Windows mounts (/mnt/) do not preserve executable bits
 [includeIf "gitdir:/mnt/"]
-	path = ~/.config/git/config-windows-mount
+	path = config-windows-mount
 
 [credential "https://git.overleaf.com"]
 	provider = generic

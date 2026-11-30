@@ -1,20 +1,15 @@
-# environment.ps1 is the environment loader for powershell
-param(
-    [switch]$Interactive
-)
-
-. "$PSScriptRoot\powershell\machine.ps1"
+# Shared environment for PowerShell startup and the recipe launcher.
+# The launcher runs before config links exist, so source from its checkout.
+. "$env:DOTFILES_ROOT\config\powershell\machine.ps1"
 
 if (Test-Path -LiteralPath "$HOME\.profile_local_before.ps1" -PathType Leaf) {
     . "$HOME\.profile_local_before.ps1"
 }
 
-. "$env:DOTFILES_SHELL_DIR\xdg.ps1"
-. "$env:DOTFILES_SHELL_DIR\bootstrap.ps1"
-. "$env:DOTFILES_SHELL_DIR\external.ps1"
+. "$env:DOTFILES_ROOT\config\powershell\xdg.ps1"
+. "$env:DOTFILES_ROOT\config\powershell\bootstrap.ps1"
+. "$env:DOTFILES_ROOT\config\powershell\external.ps1"
 
 if (Test-Path -LiteralPath "$HOME\.profile_local_after.ps1" -PathType Leaf) {
     . "$HOME\.profile_local_after.ps1"
 }
-
-. "$env:DOTFILES_SHELL_DIR\integrations.ps1" -Interactive:$Interactive

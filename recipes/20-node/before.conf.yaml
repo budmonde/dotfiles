@@ -6,7 +6,7 @@
         relink: true
 
 - clean:
-    - ~/.config
+    - $XDG_CONFIG_HOME
 
 - link:
-    ~/.config/npm: config/npm
+    $XDG_CONFIG_HOME/npm: config/npm

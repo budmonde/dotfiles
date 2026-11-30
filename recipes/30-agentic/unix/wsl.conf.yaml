@@ -1,2 +1,2 @@
 - link:
-    ~/.config/codex/config.toml: config/codex/wsl.config.toml
+    $CODEX_HOME/config.toml: config/codex/wsl.config.toml

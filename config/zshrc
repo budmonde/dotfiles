@@ -1,9 +1,9 @@
 # zshrc is not loaded for non-interactive shells
 
-source ~/.config/zsh/settings.zsh
-source ~/.config/zsh/plugins.zsh
-source ~/.config/shell/aliases.sh
-source ~/.config/zsh/prompt.zsh
+[ ! -r "$XDG_CONFIG_HOME/zsh/settings.zsh" ] || . "$XDG_CONFIG_HOME/zsh/settings.zsh"
+[ ! -r "$XDG_CONFIG_HOME/zsh/plugins.zsh" ] || . "$XDG_CONFIG_HOME/zsh/plugins.zsh"
+[ ! -r "$XDG_CONFIG_HOME/shell/aliases.sh" ] || . "$XDG_CONFIG_HOME/shell/aliases.sh"
+[ ! -r "$XDG_CONFIG_HOME/zsh/prompt.zsh" ] || . "$XDG_CONFIG_HOME/zsh/prompt.zsh"
 
 if [ -f ~/.shellrc_local ]; then
     source ~/.shellrc_local

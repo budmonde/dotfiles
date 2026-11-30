@@ -3,7 +3,7 @@ schema_version: 3
 checks:
   codex:
     links:
-      "~/.config/codex/config.toml": config/codex/windows.config.toml
+      "$CODEX_HOME/config.toml": config/codex/windows.config.toml
     commands:
       home:
         command: >-
@@ -19,7 +19,7 @@ checks:
       home:
         - >-
           $actual = [Environment]::GetEnvironmentVariable('CODEX_HOME', 'User');
-          $expected = Join-Path ([Environment]::GetFolderPath('UserProfile')) '.config\codex';
+          $expected = $env:CODEX_HOME;
           if ($actual -and [IO.Path]::GetFullPath($actual).TrimEnd('\', '/') -ieq
           [IO.Path]::GetFullPath($expected).TrimEnd('\', '/')) { 'configured' } else { 'drifted' }
         - configured

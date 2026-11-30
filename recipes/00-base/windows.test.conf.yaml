@@ -22,6 +22,7 @@ checks:
   powershell:
     links:
       "~/.profile.ps1": config/profile.ps1
+      "$XDG_CONFIG_HOME/powershell": config/powershell
     paths:
       pwsh:
         locations: ["%ProgramFiles%/WindowsApps"]
@@ -36,7 +37,7 @@ checks:
           (Join-Path $documents 'PowerShell\\Microsoft.PowerShell_profile.ps1'));
           if (($paths | Where-Object { -not (Test-Path -LiteralPath $_) }).Count -eq 0) { 'configured' } else { 'missing' }
         - configured
-      configuration: ["$env:PYTHONSTARTUP", '(?i)\\.config\\python\\pythonrc']
+      configuration: ["if ($env:PYTHONSTARTUP -eq (Join-Path $env:XDG_CONFIG_HOME 'python\\pythonrc')) { 'configured' }", configured]
 
   powershell-modules:
     commands:

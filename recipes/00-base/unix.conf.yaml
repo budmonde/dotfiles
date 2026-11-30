@@ -3,17 +3,17 @@
 
 - clean:
     - '~'
-    - '~/.config'
+    - '$XDG_CONFIG_HOME'
     - '~/.local/bin'
 
 - link:
     # Zshell
     ~/.zshenv: config/zshenv
     ~/.zshrc: config/zshrc
-    ~/.config/zsh: config/zsh
+    $XDG_CONFIG_HOME/zsh: config/zsh
 
     # Tmux
-    ~/.config/tmux: config/tmux
+    $XDG_CONFIG_HOME/tmux: config/tmux
 
     # WSL->Windows push notification
     ~/.local/bin/push-notify:

@@ -1248,7 +1248,7 @@ class RecipeTests(unittest.TestCase):
                     line.split(": ", 1)[1]
                     for fragment in fragments.install
                     for line in (REPO_ROOT / fragment).read_text(encoding="utf-8").splitlines()
-                    if line.strip().startswith("~/.config/codex/config.toml: ")
+                    if line.strip().startswith("$CODEX_HOME/config.toml: ")
                 ]
                 self.assertEqual(links, [target])
                 check = f"recipes/30-agentic/{leaf}.test.conf.yaml"
@@ -1423,6 +1423,69 @@ class RecipeTests(unittest.TestCase):
                     recipe.name,
                 )
 
+    @unittest.skipIf(os.name == "nt", "Exercises the Unix environment loader")
+    def test_recipe_environment_resolves_paths_without_installed_shell_links(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory) / 'home "quoted"'
+            home.mkdir()
+            config = home / "alternate config"
+            (home / ".name").write_text("workstation\n", encoding="utf-8")
+            (home / ".shellenv_local_before").write_text(
+                'export XDG_CONFIG_HOME="$HOME/alternate config"\n'
+                "export RECIPE_FIXTURE_VALUE='first \"quoted\" line\nsecond line'\n"
+                "unset RECIPE_FIXTURE_REMOVED\n"
+                "RECIPE_FIXTURE_LOCAL=shell-only\n"
+                'printf "%s\\n" fixture-hook-output\n',
+                encoding="utf-8",
+            )
+            with mock.patch.dict(
+                os.environ,
+                {
+                    "HOME": str(home),
+                    "PATH": os.pathsep.join((str(home / "bin"), os.defpath)),
+                    "PYTHONHISTFILE": "/stale/history",
+                    "RECIPE_FIXTURE_REMOVED": "inherited",
+                    "DOTFILES_RECIPE_PYTHON": "launcher-only",
+                },
+                clear=True,
+            ):
+                environment = ORCHESTRATE.recipe_environment(REPO_ROOT, [])
+                self.assertNotIn("XDG_CONFIG_HOME", os.environ)
+                self.assertEqual(os.environ["RECIPE_FIXTURE_REMOVED"], "inherited")
+
+            self.assertEqual(environment["HOME"], str(home))
+            self.assertEqual(environment["DOTFILES_ROOT"], str(REPO_ROOT))
+            self.assertEqual(environment["DOTFILES_MACHINE_ID"], "workstation")
+            self.assertEqual(environment["XDG_CONFIG_HOME"], str(config))
+            self.assertEqual(environment["INPUTRC"], str(config / "readline/inputrc"))
+            self.assertEqual(environment["XDG_DATA_HOME"], str(home / ".local/share"))
+            self.assertEqual(environment["XDG_STATE_HOME"], str(home / ".local/state"))
+            self.assertEqual(environment["XDG_CACHE_HOME"], str(home / ".cache"))
+            self.assertEqual(environment["PATH"].split(os.pathsep).count(str(home / "bin")), 1)
+            self.assertEqual(environment["PYTHONHISTFILE"], str(home / ".local/state/python/history"))
+            self.assertEqual(environment["GOPATH"], str(home / ".local/share/go"))
+            self.assertEqual(environment["GOMODCACHE"], str(home / ".cache/go/mod"))
+            self.assertNotIn("DOTFILES_HOST_ROOT", environment)
+            self.assertNotIn("DOTFILES_RECIPE_PYTHON", environment)
+            self.assertNotIn("RECIPE_FIXTURE_REMOVED", environment)
+            self.assertNotIn("RECIPE_FIXTURE_LOCAL", environment)
+            self.assertEqual(environment["RECIPE_FIXTURE_VALUE"], 'first "quoted" line\nsecond line')
+            self.assertFalse((home / ".shellenv").exists())
+            self.assertFalse(config.exists())
+
+    @unittest.skipIf(os.name == "nt", "Exercises the Unix environment loader")
+    def test_recipe_environment_rejects_an_incomplete_checkout(self):
+        with tempfile.TemporaryDirectory() as directory:
+            checkout = Path(directory)
+            config = checkout / "config"
+            shutil.copytree(REPO_ROOT / "config/shell", config / "shell")
+            shutil.copyfile(REPO_ROOT / "config/shellenv", config / "shellenv")
+            (config / "shell/external.sh").unlink()
+            with mock.patch.dict(
+                os.environ, {"HOME": directory, "PATH": os.defpath}, clear=True
+            ), self.assertRaises(subprocess.CalledProcessError):
+                ORCHESTRATE.recipe_environment(checkout, [])
+
     def test_test_launcher_scopes_machine_id_to_envtest(self):
         for identity in ("workstation", None):
             with self.subTest(identity=identity):
@@ -1431,6 +1494,8 @@ class RecipeTests(unittest.TestCase):
                     settings["DOTFILES_MACHINE_ID"] = identity
                 with mock.patch.dict(os.environ, settings, clear=True), mock.patch.object(
                     ORCHESTRATE, "initialize_envtest"
+                ), mock.patch.object(
+                    ORCHESTRATE, "recipe_environment", return_value={**settings, "PATH": ""}
                 ), mock.patch.object(ORCHESTRATE.subprocess, "run") as run:
                     ORCHESTRATE.run_test(REPO_ROOT, [], [])
                     child = run.call_args.kwargs["env"]
@@ -1441,8 +1506,8 @@ class RecipeTests(unittest.TestCase):
     def test_test_adapter_preserves_the_callers_path(self):
         result = subprocess.CompletedProcess([], 0)
         with mock.patch.object(ORCHESTRATE, "initialize_envtest"), mock.patch.object(
-            ORCHESTRATE.subprocess, "run", return_value=result
-        ) as run:
+            ORCHESTRATE, "recipe_environment", return_value=os.environ.copy()
+        ), mock.patch.object(ORCHESTRATE.subprocess, "run", return_value=result) as run:
             returncode = ORCHESTRATE.run_test(
                 REPO_ROOT,
                 ["recipes/00-base/test.conf.yaml"],
@@ -1697,7 +1762,7 @@ class ManifestOrderingTests(unittest.TestCase):
         )
         installer = "install/resources/environment.ps1"
         self.assertIn(installer, manifest)
-        self.assertIn('"CODEX_HOME=User:Path:~/.config/codex"', manifest)
+        self.assertIn('"CODEX_HOME=User:Path:%CODEX_HOME%"', manifest)
         base = (REPO_ROOT / "recipes/00-base/windows.conf.yaml").read_text(
             encoding="utf-8"
         )
@@ -1738,7 +1803,7 @@ class ManifestOrderingTests(unittest.TestCase):
         self.assertIn("./install.sh", unix)
         self.assertIn("./test.sh", unix)
 
-    def test_shell_machine_loader_exports_the_canonical_identity(self):
+    def test_shell_startup_exports_the_checkout_root_and_machine_identity(self):
         bash = shutil.which("bash")
         if os.name == "nt":
             git = shutil.which("git")
@@ -1750,38 +1815,63 @@ class ManifestOrderingTests(unittest.TestCase):
             self.skipTest("bash is not available")
 
         with tempfile.TemporaryDirectory() as temporary_directory:
-            Path(temporary_directory, ".name").write_text(
-                "workstation\n", encoding="utf-8"
-            )
-            shell_link = Path(temporary_directory, ".config", "shell")
-            shell_link.parent.mkdir()
+            Path(temporary_directory, ".name").write_bytes(b"workstation\r\n")
+            shell_link = Path(temporary_directory, ".shellenv")
+            target = REPO_ROOT / "config/shellenv"
             try:
-                shell_link.symlink_to(REPO_ROOT / "config/shell", target_is_directory=True)
+                shell_link.symlink_to(target if os.name == "nt" else os.path.relpath(target, shell_link.parent))
             except OSError:
                 if os.name != "nt":
                     raise
                 self.skipTest("creating a directory symlink requires Windows privileges")
             environment = os.environ.copy()
             environment["HOME"] = Path(temporary_directory).as_posix()
-            result = subprocess.run(
-                [
-                    bash,
-                    "-c",
-                    '. "$1"; printf "%s\n" "$DOTFILES_MACHINE_ID" "$DOTFILES_WORKSPACE_ROOT" "$DOTFILES_SHELL_DIR"',
-                    "bash",
-                    (REPO_ROOT / "config/shell/machine.sh").as_posix(),
-                ],
-                env=environment,
-                capture_output=True,
-                text=True,
-                check=False,
-            )
+            environment["ZDOTDIR"] = environment["HOME"]
+            environment.pop("XDG_CONFIG_HOME", None)
+            environment.pop("BASH_ENV", None)
+            environment.pop("DOTFILES_ROOT", None)
+            shells = [(bash, "bashrc")]
+            if os.name != "nt":
+                for command, startup in (("sh", "profile"), ("zsh", "zshenv")):
+                    if (shell := shutil.which(command)) is not None:
+                        shells.append((shell, startup))
+            for shell, startup in shells:
+                with self.subTest(shell=shell):
+                    result = subprocess.run(
+                        [
+                            shell, "-c",
+                            '. "$1" || exit; printf "%s\\n" "$DOTFILES_MACHINE_ID" "$DOTFILES_ROOT"',
+                            shell, (REPO_ROOT / "config" / startup).as_posix(),
+                        ],
+                        env=environment, capture_output=True, text=True, check=True,
+                    )
+                    identity, workspace_root = result.stdout.splitlines()
+                    self.assertEqual(identity, "workstation")
+                    self.assertTrue(os.path.samefile(workspace_root, REPO_ROOT))
 
-        self.assertEqual(result.returncode, 0, result.stderr)
-        identity, workspace_root, shell_directory = result.stdout.splitlines()
-        self.assertEqual(identity, "workstation")
-        self.assertTrue(os.path.samefile(workspace_root, REPO_ROOT))
-        self.assertTrue(os.path.samefile(shell_directory, REPO_ROOT / "config/shell"))
+    @unittest.skipIf(os.name == "nt", "Exercises Unix shell commands")
+    def test_interactive_directory_bookmark(self):
+        bash = shutil.which("bash")
+        if bash is None:
+            self.skipTest("bash is not available")
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory)
+            bookmark = home / "saved directory"
+            bookmark.mkdir()
+            subprocess.run(
+                [
+                    bash, "-ec", '''
+                        . "$1"
+                        if there; then exit 1; fi
+                        here "$2"
+                        if here "$2/no-directory"; then exit 1; fi
+                        there
+                        [ "$(pwd -P)" = "$2" ]
+                    ''', bash, str(REPO_ROOT / "config/shell/aliases.sh"), str(bookmark),
+                ],
+                env={"HOME": directory, "PATH": os.defpath},
+                capture_output=True, text=True, check=True,
+            )
 
     def test_powershell_machine_loader_exports_the_canonical_identity(self):
         powershell = shutil.which("pwsh") or shutil.which("powershell")
@@ -1803,8 +1893,7 @@ class ManifestOrderingTests(unittest.TestCase):
                     "-NonInteractive",
                     "-Command",
                     ("& '{}' -HomePath '{}'; "
-                     "Write-Output $env:DOTFILES_MACHINE_ID $env:DOTFILES_WORKSPACE_ROOT "
-                     "$env:DOTFILES_SHELL_DIR").format(
+                     "Write-Output $env:DOTFILES_MACHINE_ID").format(
                         script_path, home_path
                     ),
                 ],
@@ -1814,10 +1903,7 @@ class ManifestOrderingTests(unittest.TestCase):
             )
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        identity, workspace_root, shell_directory = result.stdout.splitlines()
-        self.assertEqual(identity, "workstation")
-        self.assertTrue(os.path.samefile(workspace_root, REPO_ROOT))
-        self.assertTrue(os.path.samefile(shell_directory, REPO_ROOT / "config/powershell"))
+        self.assertEqual(result.stdout.splitlines(), ["workstation"])
 
     def test_prompts_show_machine_identity_and_current_hostname(self):
         powershell = shutil.which("pwsh") or shutil.which("powershell")

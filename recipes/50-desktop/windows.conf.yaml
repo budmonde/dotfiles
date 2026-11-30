@@ -8,21 +8,21 @@
 
 - clean:
     - "%APPDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Startup"
-    - ~/.config/Code/User
-    - ~/.config/powertoys
-    - ~/.config/cmdpal
+    - $XDG_CONFIG_HOME/Code/User
+    - $XDG_CONFIG_HOME/powertoys
+    - $XDG_CONFIG_HOME/cmdpal
     - ~/.local/bin
 
 - link:
     "%APPDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\startup.ahk": config/ahk/startup.ahk
 
-    ~/.config/powertoys/settings: config/powertoys/settings
-    ~/.config/cmdpal/settings: config/cmdpal/settings
+    $XDG_CONFIG_HOME/powertoys/settings: config/powertoys/settings
+    $XDG_CONFIG_HOME/cmdpal/settings: config/cmdpal/settings
     ~/.local/bin/Sync-PowerToysSettings.ps1: bin/Sync-PowerToysSettings.ps1
     ~/.local/bin/Sync-CmdPalSettings.ps1: bin/Sync-CmdPalSettings.ps1
 
-    ~/.config/Code/User/keybindings.json: config/vscode/keybindings.json
-    ~/.config/Code/User/settings.json: config/vscode/settings.json
+    $XDG_CONFIG_HOME/Code/User/keybindings.json: config/vscode/keybindings.json
+    $XDG_CONFIG_HOME/Code/User/settings.json: config/vscode/settings.json
 
 - install:
     - [[install/resources/winget.ps1, AutoHotkey.AutoHotkey], Installing AutoHotkey]

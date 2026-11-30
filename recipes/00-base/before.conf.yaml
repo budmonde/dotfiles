@@ -7,8 +7,8 @@
 
 - clean:
     - '~'
-    - '~/.config'
-    - '~/.config/shellver'
+    - '$XDG_CONFIG_HOME'
+    - '$XDG_CONFIG_HOME/shellver'
     - '~/.ssh'
     - '~/.local/bin'
 
@@ -20,28 +20,28 @@
     ~/.bash_profile: config/bash_profile
 
     # Bash
-    ~/.config/shell: config/shell
-    ~/.config/bash: config/bash
+    $XDG_CONFIG_HOME/shell: config/shell
+    $XDG_CONFIG_HOME/bash: config/bash
 
     # CLI tools
-    ~/.config/readline: config/readline
+    $XDG_CONFIG_HOME/readline: config/readline
 
     # SSH / Git
     ~/.ssh/config: config/ssh/config
-    ~/.config/git: config/git
+    $XDG_CONFIG_HOME/git: config/git
 
     # Editors
     ~/.vim: config/vim
-    ~/.config/nvim: config/nvim
+    $XDG_CONFIG_HOME/nvim: config/nvim
 
     # Python runtime
-    ~/.config/python: config/python
+    $XDG_CONFIG_HOME/python: config/python
     ~/.pdbrc: config/python/pdbrc
-    ~/.config/jupyter: config/jupyter
+    $XDG_CONFIG_HOME/jupyter: config/jupyter
 
     # Misc
-    ~/.config/gh: config/gh
-    ~/.config/shellver/dotfiles: shellver
+    $XDG_CONFIG_HOME/gh: config/gh
+    $XDG_CONFIG_HOME/shellver/dotfiles: shellver
 
     # Common launchers
     ~/.local/bin/git-filter-repo: bin/git-filter-repo

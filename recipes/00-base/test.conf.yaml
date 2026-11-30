@@ -3,7 +3,7 @@ schema_version: 3
 checks:
   dotfiles:
     links:
-      "${DOTFILES_WORKSPACE_ROOT}": .
+      "${DOTFILES_ROOT}": .
     commands:
       worktree-clean: [git status --porcelain, '!\S']
       upstream-synchronized: ['git rev-list --left-right --count "@{upstream}...HEAD"', '^0\s+0\s*$']
@@ -19,14 +19,14 @@ checks:
       "~/.profile": config/profile
       "~/.bashrc": config/bashrc
       "~/.bash_profile": config/bash_profile
-      "~/.config/shell": config/shell
-      "~/.config/bash": config/bash
-      "~/.config/readline": config/readline
+      "$XDG_CONFIG_HOME/shell": config/shell
+      "$XDG_CONFIG_HOME/bash": config/bash
+      "$XDG_CONFIG_HOME/readline": config/readline
 
   fzf:
     paths:
       fzf:
-        locations: ["${XDG_DATA_HOME:-$HOME/.local/share}/fzf/bin"]
+        locations: ["$XDG_DATA_HOME/fzf/bin"]
     commands:
       version: [fzf --version]
 
@@ -37,7 +37,7 @@ checks:
         locations:
           - "~/.local/bin"
           - "%LOCALAPPDATA%/Microsoft/WinGet/Links"
-          - "${XDG_DATA_HOME:-$HOME/.local/share}/fnm/node-versions"
+          - "$XDG_DATA_HOME/fnm/node-versions"
     commands:
       version: [rg --version, ripgrep]
 
@@ -58,7 +58,7 @@ checks:
 
   git:
     links:
-      "~/.config/git": config/git
+      "$XDG_CONFIG_HOME/git": config/git
     paths: [git]
     commands:
       version: [git --version, git version]
@@ -68,7 +68,7 @@ checks:
   # Editors
   neovim:
     links:
-      "~/.config/nvim": config/nvim
+      "$XDG_CONFIG_HOME/nvim": config/nvim
     paths:
       nvim:
         locations: ["~/.local/bin", "%ProgramFiles%/Neovim"]
@@ -80,7 +80,7 @@ checks:
   # Python runtime
   uv:
     links:
-      "~/.config/python": config/python
+      "$XDG_CONFIG_HOME/python": config/python
       "~/.pdbrc": config/python/pdbrc
     paths:
       uv:
@@ -90,7 +90,7 @@ checks:
     commands:
       version: [uv --version, uv]
       python-startup:
-        - uv run --no-project python -c "import os, runpy; from pathlib import Path; startup = Path(os.environ['PYTHONSTARTUP']); expected = Path(os.environ.get('XDG_CONFIG_HOME', Path.home() / '.config')) / 'python' / 'pythonrc'; assert startup.resolve() == expected.resolve(); runpy.run_path(startup); print('loaded')"
+        - uv run --no-project python -c "import os, runpy; from pathlib import Path; startup = Path(os.environ['PYTHONSTARTUP']); expected = Path(os.environ['XDG_CONFIG_HOME']) / 'python' / 'pythonrc'; assert startup.resolve() == expected.resolve(); runpy.run_path(startup); print('loaded')"
         - loaded
       python-history:
         - uv run --no-project python -c "import os, runpy; from pathlib import Path; startup = Path(os.environ['PYTHONSTARTUP']); expected = Path(os.environ.get('XDG_STATE_HOME', Path.home() / '.local/state')) / 'python' / 'history'; history = Path(os.environ['PYTHONHISTFILE']); assert history.resolve() == expected.resolve(); scope = runpy.run_path(startup); assert scope['readline'] is None or Path(scope['histfile']).resolve() == history.resolve(); print('configured')"
@@ -106,7 +106,7 @@ checks:
   # Misc
   github-cli:
     links:
-      "~/.config/gh": config/gh
+      "$XDG_CONFIG_HOME/gh": config/gh
     paths:
       gh:
         locations: ["~/.local/bin", "%ProgramFiles%/GitHub CLI"]
@@ -115,7 +115,7 @@ checks:
 
   shellver:
     links:
-      "~/.config/shellver/dotfiles": shellver
+      "$XDG_CONFIG_HOME/shellver/dotfiles": shellver
     paths:
       shellver:
         locations: ["~/.local/bin"]

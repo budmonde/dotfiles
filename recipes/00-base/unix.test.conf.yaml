@@ -17,38 +17,38 @@ checks:
   fzf:
     paths:
       fzf-tmux:
-        locations: ["${XDG_DATA_HOME:-$HOME/.local/share}/fzf/bin"]
+        locations: ["$XDG_DATA_HOME/fzf/bin"]
 
   bash:
     paths: [bash]
     commands:
-      history: ["bash -ic 'test \"$HISTFILE\" = \"${XDG_STATE_HOME:-$HOME/.local/state}/bash/history\" && test -d \"${HISTFILE%/*}\" && echo ready'", '(?m)^ready$']
+      history: ["bash -ic 'test \"$HISTFILE\" = \"$XDG_STATE_HOME/bash/history\" && test -d \"${HISTFILE%/*}\" && echo ready'", '(?m)^ready$']
 
   zsh:
     links:
       "~/.zshenv": config/zshenv
       "~/.zshrc": config/zshrc
-      "~/.config/zsh": config/zsh
+      "$XDG_CONFIG_HOME/zsh": config/zsh
     paths: [zsh]
     commands:
       version: [zsh --version, zsh]
       configuration: ["zsh -ic 'print -r -- \"$KEYTIMEOUT\"'", '(?m)^1$']
-      history: ["zsh -ic 'test \"$HISTFILE\" = \"${XDG_STATE_HOME:-$HOME/.local/state}/zsh/history\" && test -d \"${HISTFILE:h}\" && print -r -- ready'", '(?m)^ready$']
+      history: ["zsh -ic 'test \"$HISTFILE\" = \"$XDG_STATE_HOME/zsh/history\" && test -d \"${HISTFILE:h}\" && print -r -- ready'", '(?m)^ready$']
 
   tmux:
     links:
-      "~/.config/tmux": config/tmux
+      "$XDG_CONFIG_HOME/tmux": config/tmux
     files:
-      "~/.config/tmux/plugins/tpm/tpm": file
-      "~/.config/tmux/plugins/tmux-resurrect/resurrect.tmux": file
-      "~/.config/tmux/plugins/tmux-continuum/continuum.tmux": file
+      "$XDG_CONFIG_HOME/tmux/plugins/tpm/tpm": file
+      "$XDG_CONFIG_HOME/tmux/plugins/tmux-resurrect/resurrect.tmux": file
+      "$XDG_CONFIG_HOME/tmux/plugins/tmux-continuum/continuum.tmux": file
     paths: [tmux]
     commands:
       plugin-state: [DOTBOT_INSTALL_REPO_ROOT="$PWD" ./install/resources/tmux-plugins.sh status, '(?m)^current$']
       version: [tmux -V, tmux]
       configuration:
         - >-
-          tmux -L dotfiles-test-$$ -f "$HOME/.config/tmux/tmux.conf"
+          tmux -L dotfiles-test-$$ -f "$XDG_CONFIG_HOME/tmux/tmux.conf"
           start-server \; show-options -gv prefix \; list-keys -T prefix I \; kill-server
         - C-a
         - run-shell

@@ -22,9 +22,9 @@ src() {
         . ~/.bashrc
     fi
 }
-alias et='$EDITOR ~/.config/tmux/tmux.conf'
+alias et='$EDITOR "$XDG_CONFIG_HOME/tmux/tmux.conf"'
 alias ev='$EDITOR ~/.vim/vimrc'
-alias ea='$EDITOR ~/.config/shell/aliases.sh; src'
+alias ea='$EDITOR "$XDG_CONFIG_HOME/shell/aliases.sh"; src'
 alias eg='git config --global -e'
 
 # Command shortcuts
@@ -54,7 +54,7 @@ fi
 # Python venv activation
 venv() {
     local name="$1"
-    local venv_dir="${XDG_DATA_HOME:-$HOME/.local/share}/python-venvs"
+    local venv_dir="$XDG_DATA_HOME/python-venvs"
     if [ -z "$name" ]; then
         echo "Available venvs:"
         ls -1 "$venv_dir" 2>/dev/null || echo "  (none)"
@@ -114,3 +114,40 @@ list_make_targets() {
         fi
     done
 }
+
+here() {
+    local directory="${1:-.}"
+    if [ "$#" -gt 1 ] || [ ! -d "$directory" ]; then
+        printf '%s\n' 'Usage: here [directory]' >&2
+        return 1
+    fi
+    directory=$(realpath -- "$directory") || return
+    ln -sfn -- "$directory" "$HOME/.shell.here" || return
+    printf 'here -> %s\n' "$directory"
+}
+
+there() {
+    local directory
+    directory=$(readlink "$HOME/.shell.here") || return
+    cd -- "$directory"
+}
+
+latest_dir() {
+  local dir="${1:-.}"
+  [ -d "$dir" ] || { echo "No such directory: $dir" >&2; return 1; }
+
+  find -- "$dir" -mindepth 1 -maxdepth 1 -type d -printf '%T@ %p\0' \
+    | sort -z -nr \
+    | awk -v RS='\0' 'NR==1 { sub(/^[^ ]* /,""); print; exit }'
+}
+
+latest_file() {
+  local dir="${1:-.}"
+  [ -d "$dir" ] || { echo "No such directory: $dir" >&2; return 1; }
+
+  find -- "$dir" -maxdepth 1 -type f -printf '%T@ %p\0' \
+    | sort -z -nr \
+    | awk -v RS='\0' 'NR==1 { sub(/^[^ ]* /,""); print; exit }'
+}
+
+[ ! -r "${XDG_CONFIG_HOME:+$XDG_CONFIG_HOME/host/aliases.sh}" ] || . "$XDG_CONFIG_HOME/host/aliases.sh"

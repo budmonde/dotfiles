@@ -1,6 +1,6 @@
 # Improve History
 HISTSIZE=1048576
-HISTFILE="${XDG_STATE_HOME:-$HOME/.local/state}/zsh/history"
+HISTFILE="$XDG_STATE_HOME/zsh/history"
 [[ -d "${HISTFILE:h}" ]] || mkdir -p "${HISTFILE:h}"
 SAVEHIST=$HISTSIZE
 setopt appendhistory
@@ -20,7 +20,7 @@ export KEYTIMEOUT=1 # 10ms
 bindkey -v
 
 # Enable completions
-source ~/.config/zsh/completion.zsh
+[[ ! -r "$XDG_CONFIG_HOME/zsh/completion.zsh" ]] || . "$XDG_CONFIG_HOME/zsh/completion.zsh"
 
 # Enable edit-command-line
 autoload -U edit-command-line && zle -N edit-command-line

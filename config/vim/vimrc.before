@@ -326,9 +326,9 @@ nnoremap <Leader>ls ]szg
 " <Leader>ev : Edit vimrc
 nnoremap <Leader>ev :vsplit $MYVIMRC<CR>
 " <Leader>ea : Edit shell aliases
-nnoremap <Leader>ea :vsplit ~/.config/shell/aliases.sh<CR>
+nnoremap <Leader>ea :execute 'vsplit ' . fnameescape($XDG_CONFIG_HOME . '/shell/aliases.sh')<CR>
 " <Leader>en : Edit neovim config (lazy.lua)
-nnoremap <Leader>en :vsplit ~/.config/nvim/lua/config/lazy.lua<CR>
+nnoremap <Leader>en :execute 'vsplit ' . fnameescape($XDG_CONFIG_HOME . '/nvim/lua/config/lazy.lua')<CR>
 " Reload vimrc when it's saved
 augroup myvimrc
     autocmd!

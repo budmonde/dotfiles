@@ -14,7 +14,7 @@ checks:
 
   npm:
     links:
-      "~/.config/npm": config/npm
+      "$XDG_CONFIG_HOME/npm": config/npm
     paths: [npm, npx]
     commands:
       npm-version: [npm --version]

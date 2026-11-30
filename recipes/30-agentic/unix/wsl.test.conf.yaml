@@ -3,4 +3,4 @@ schema_version: 3
 checks:
   codex:
     links:
-      "~/.config/codex/config.toml": config/codex/wsl.config.toml
+      "$CODEX_HOME/config.toml": config/codex/wsl.config.toml

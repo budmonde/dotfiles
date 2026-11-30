@@ -7,8 +7,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $env:DOTBOT_INSTALL_REPO_ROOT 'install\lib\lifecycle\PowerShell.psm1') -Force
 
-$homePath = [Environment]::GetFolderPath('UserProfile')
-$configRoot = [IO.Path]::GetFullPath((Join-Path $homePath '.config')).TrimEnd('\', '/')
+$configRoot = [IO.Path]::GetFullPath($env:XDG_CONFIG_HOME).TrimEnd('\', '/')
 $sourcePath = [IO.Path]::GetFullPath((Join-Path $env:APPDATA 'Code')).TrimEnd('\', '/')
 $targetPath = [IO.Path]::GetFullPath((Join-Path $configRoot 'Code')).TrimEnd('\', '/')
 $targetScope = [System.EnvironmentVariableTarget]::User

@@ -1,8 +1,8 @@
 ###############################################################################
 # Fuzzy Finder (fzf)
 ###############################################################################
-[[ $- == *i* ]] && source "${XDG_DATA_HOME:-$HOME/.local/share}/fzf/shell/completion.bash" 2>/dev/null
-source "${XDG_DATA_HOME:-$HOME/.local/share}/fzf/shell/key-bindings.bash" 2>/dev/null
+[[ $- == *i* ]] && source "$XDG_DATA_HOME/fzf/shell/completion.bash" 2>/dev/null
+source "$XDG_DATA_HOME/fzf/shell/key-bindings.bash" 2>/dev/null
 
 ###############################################################################
 # Shellver

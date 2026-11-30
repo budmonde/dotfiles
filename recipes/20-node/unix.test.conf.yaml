@@ -5,13 +5,13 @@ checks:
     commands:
       environment-count: ["fnm list | grep -c .", '^[1-9][0-9]*\s*$']
       installed-versions: [fnm list]
-      fnm-directory: ['fnm env --json | grep -F "\"FNM_DIR\":\"${XDG_DATA_HOME:-$HOME/.local/share}/fnm\""']
+      fnm-directory: ['fnm env --json | grep -F "\"FNM_DIR\":\"$XDG_DATA_HOME/fnm\""']
 
   node:
     commands:
-      repl-history: ['test "$NODE_REPL_HISTORY" = "${XDG_STATE_HOME:-$HOME/.local/state}/node/history"']
+      repl-history: ['test "$NODE_REPL_HISTORY" = "$XDG_STATE_HOME/node/history"']
 
   npm:
     commands:
-      npm-userconfig: ['test "$(npm config get userconfig)" = "${XDG_CONFIG_HOME:-$HOME/.config}/npm/npmrc"']
-      npm-cache: ['test "$(npm config get cache)" = "${XDG_CACHE_HOME:-$HOME/.cache}/npm"']
+      npm-userconfig: ['test "$(npm config get userconfig)" = "$XDG_CONFIG_HOME/npm/npmrc"']
+      npm-cache: ['test "$(npm config get cache)" = "$XDG_CACHE_HOME/npm"']

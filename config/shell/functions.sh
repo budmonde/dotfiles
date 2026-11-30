@@ -1,5 +1,14 @@
+path_without_entry() {
+    printf '%s' "$1" | DOTFILES_PATH_ENTRY="$2" awk -v RS=: '
+        $0 != ENVIRON["DOTFILES_PATH_ENTRY"] {
+            printf "%s%s", separator, $0
+            separator = ":"
+        }
+    '
+}
+
 path_remove() {
-    PATH=$(echo -n "$PATH" | awk -v RS=: -v ORS=: "\$0 != \"$1\"" | sed 's/:$//')
+    PATH=$(path_without_entry "$PATH" "$1")
 }
 
 path_append() {
@@ -12,7 +21,7 @@ path_prepend() {
     PATH="$1${PATH:+":$PATH"}"
 }
 manpath_remove() {
-    MANPATH=$(echo -n "$MANPATH" | awk -v RS=: -v ORS=: "\$0 != \"$1\"" | sed 's/:$//')
+    MANPATH=$(path_without_entry "${MANPATH:-}" "$1")
 }
 
 manpath_append() {
@@ -25,7 +34,7 @@ manpath_prepend() {
     MANPATH="$1${MANPATH:+":$MANPATH"}"
 }
 infopath_remove() {
-    INFOPATH=$(echo -n "$INFOPATH" | awk -v RS=: -v ORS=: "\$0 != \"$1\"" | sed 's/:$//')
+    INFOPATH=$(path_without_entry "${INFOPATH:-}" "$1")
 }
 
 infopath_append() {
@@ -36,39 +45,4 @@ infopath_append() {
 infopath_prepend() {
     infopath_remove "$1"
     INFOPATH="$1${INFOPATH:+":$INFOPATH"}"
-}
-
-here() {
-    local loc
-    if [ "$#" -eq 1 ]; then
-        loc=$(realpath "$1")
-    else
-        loc=$(realpath ".")
-    fi
-    ln -sfn "${loc}" "$HOME/.shell.here"
-    echo "here -> $(readlink $HOME/.shell.here)"
-}
-
-there="$HOME/.shell.here"
-
-there() {
-    cd "$(readlink "${there}")"
-}
-
-latest_dir() {
-  local dir="${1:-.}"
-  [ -d "$dir" ] || { echo "No such directory: $dir" >&2; return 1; }
-
-  find -- "$dir" -maxdepth 1 -type d -printf '%T@ %p\0' \
-    | sort -z -nr \
-    | awk -v RS='\0' 'NR==1 { sub(/^[^ ]* /,""); print; exit }'
-}
-
-latest_file() {
-  local dir="${1:-.}"
-  [ -d "$dir" ] || { echo "No such directory: $dir" >&2; return 1; }
-
-  find -- "$dir" -maxdepth 1 -type f -printf '%T@ %p\0' \
-    | sort -z -nr \
-    | awk -v RS='\0' 'NR==1 { sub(/^[^ ]* /,""); print; exit }'
 }

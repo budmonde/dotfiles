@@ -69,7 +69,7 @@ On Windows, rename an existing `~/.profile_local.ps1` to `~/.profile_local_after
 
 ## Machine-local Git and SSH settings
 
-For machine-specific Git settings, create `config.local` alongside Git’s installed `config` file, normally at `~/.config/git/config.local`.
+For machine-specific Git settings, create `config.local` alongside Git’s installed `config` file, at `$XDG_CONFIG_HOME/git/config.local`.
 For machine-specific SSH hosts, create `~/.ssh/config_local`.
 You can also keep the SSH file at `config/ssh/config_local` in this checkout and link it to `~/.ssh/config_local` on machines that need it.
 Git and SSH skip their optional files when they are absent, and the repository ignores both local files.

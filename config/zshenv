@@ -1,7 +1,10 @@
 # zshenv is loaded for interactive (before zshrc) and non-interactive shells
 
 # Shared environment for Bash, Zsh, and Unix installer entry points.
-. ~/.shellenv
+DOTFILES_ROOT=$(realpath "$HOME/.shellenv") || return
+export DOTFILES_ROOT="${DOTFILES_ROOT%/config/shellenv}"
+unset DOTFILES_HOST_ROOT
+. "$HOME/.shellenv" || return
 
 # Runtime integrations mutate shell state; static values and paths stay in external and bootstrap.
-. ~/.config/zsh/integrations.zsh
+[ ! -r "$XDG_CONFIG_HOME/zsh/integrations.zsh" ] || . "$XDG_CONFIG_HOME/zsh/integrations.zsh"

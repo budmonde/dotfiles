@@ -7,13 +7,13 @@
 
 - clean:
     - '~'
-    - ~/.config
-    - ~/.config/claude
-    - ~/.config/codex
+    - $XDG_CONFIG_HOME
+    - $CLAUDE_CONFIG_DIR
+    - $CODEX_HOME
 
 - link:
-    ~/.config/claude/settings.json: config/claude/settings.json
-    ~/.config/claude/keybindings.json: config/claude/keybindings.json
+    $CLAUDE_CONFIG_DIR/settings.json: config/claude/settings.json
+    $CLAUDE_CONFIG_DIR/keybindings.json: config/claude/keybindings.json
 
 - install:
     - [[install/resources/npm-global.py, "@openai/codex"], Installing Codex CLI]

@@ -12,6 +12,7 @@
 - link:
     # Powershell
     ~/.profile.ps1: config/profile.ps1
+    $XDG_CONFIG_HOME/powershell: config/powershell
 
     # Windows terminal
     "%LOCALAPPDATA%\\Packages\\Microsoft.WindowsTerminal_8wekyb3d8bbwe\\LocalState\\settings.json":

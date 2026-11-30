@@ -1,17 +1,31 @@
-# shellenv is the shared environment loader for bash and zsh
+# Shared environment for shell startup and the recipe launcher.
+# Dotbot launcher runs this before it creates links.
+# Source shared scripts from the dotfiles checkout paths and local hooks from $HOME.
+# Linked path-based script sourcing (such as $XDG_CONFIG_HOME/tool/script.sh) is not robust here.
 
-. "$HOME/.config/shell/machine.sh" || return
-[ -n "${DOTFILES_SHELL_DIR:-}" ] || return
-. "$DOTFILES_SHELL_DIR/functions.sh"
-
-if [ -f "$HOME/.shellenv_local_before" ]; then
-    . "$HOME/.shellenv_local_before"
+if [ -z "${DOTFILES_ROOT:-}" ]; then
+    printf '%s\n' 'DOTFILES_ROOT is unset. Start a new shell or source ~/.profile first.' >&2
+    return 1
 fi
 
-. "$DOTFILES_SHELL_DIR/xdg.sh"
-. "$DOTFILES_SHELL_DIR/bootstrap.sh"
-. "$DOTFILES_SHELL_DIR/external.sh"
+. "$DOTFILES_ROOT/config/shell/functions.sh" || return
+. "$DOTFILES_ROOT/config/shell/machine.sh" || return
 
-if [ -f "$HOME/.shellenv_local_after" ]; then
-    . "$HOME/.shellenv_local_after"
+# The launcher can supply the selected profile before ~/.hostenv is linked.
+if [ -z "${DOTFILES_HOST_ROOT:-}" ] && [ -L "$HOME/.hostenv" ] && [ -f "$HOME/.hostenv" ]; then
+    DOTFILES_HOST_ROOT=$(realpath "$HOME/.hostenv") || return
+    DOTFILES_HOST_ROOT="${DOTFILES_HOST_ROOT%/hostenv.sh}"
 fi
+[ -z "${DOTFILES_HOST_ROOT:-}" ] || . "$DOTFILES_HOST_ROOT/hostenv.sh" || return
+
+[ ! -f "$HOME/.shellenv_local_before" ] || . "$HOME/.shellenv_local_before"
+
+. "$DOTFILES_ROOT/config/shell/xdg.sh" || return
+
+. "$DOTFILES_ROOT/config/shell/bootstrap.sh" || return
+[ ! -f "${DOTFILES_HOST_ROOT:+$DOTFILES_HOST_ROOT/bootstrap.sh}" ] || . "$DOTFILES_HOST_ROOT/bootstrap.sh" || return
+
+. "$DOTFILES_ROOT/config/shell/external.sh" || return
+[ ! -f "${DOTFILES_HOST_ROOT:+$DOTFILES_HOST_ROOT/external.sh}" ] || . "$DOTFILES_HOST_ROOT/external.sh" || return
+
+[ ! -f "$HOME/.shellenv_local_after" ] || . "$HOME/.shellenv_local_after"

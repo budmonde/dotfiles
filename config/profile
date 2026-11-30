@@ -1,3 +1,6 @@
 # ~/.profile is the fallback login-shell environment loader.
 
-. ~/.shellenv
+DOTFILES_ROOT=$(realpath "$HOME/.shellenv") || return
+export DOTFILES_ROOT="${DOTFILES_ROOT%/config/shellenv}"
+unset DOTFILES_HOST_ROOT
+. "$HOME/.shellenv"

@@ -3,9 +3,9 @@ set -euo pipefail
 
 source "$DOTBOT_INSTALL_REPO_ROOT/install/lib/lifecycle/bash.sh"
 
-plugin_root="${XDG_CONFIG_HOME:-$HOME/.config}/tmux/plugins"
+plugin_root="$XDG_CONFIG_HOME/tmux/plugins"
 tpm="$plugin_root/tpm"
-tmux_config="${XDG_CONFIG_HOME:-$HOME/.config}/tmux/tmux.conf"
+tmux_config="$XDG_CONFIG_HOME/tmux/tmux.conf"
 
 declared_plugins() {
     awk '/^[ \t]*set(-option)? +-g +@plugin/ { gsub(/'"'"'/, ""); gsub(/"/, ""); print $4 }' "$tmux_config" |

@@ -1,7 +1,10 @@
-. ~/.shellenv
+DOTFILES_ROOT=$(realpath "$HOME/.shellenv") || return
+export DOTFILES_ROOT="${DOTFILES_ROOT%/config/shellenv}"
+unset DOTFILES_HOST_ROOT
+. "$HOME/.shellenv" || return
 
 # Runtime integrations mutate shell state; static values and paths stay in external and bootstrap.
-. ~/.config/bash/integrations.bash
+[ ! -r "$XDG_CONFIG_HOME/bash/integrations.bash" ] || . "$XDG_CONFIG_HOME/bash/integrations.bash"
 
 # Interactive shell check
 if [[ $- != *i* ]]; then
@@ -9,10 +12,10 @@ if [[ $- != *i* ]]; then
 fi
 
 # Interactive shell setup
-source ~/.config/bash/settings.bash
-source ~/.config/bash/plugins.bash
-source ~/.config/shell/aliases.sh
-source ~/.config/bash/prompt.bash
+[ ! -r "$XDG_CONFIG_HOME/bash/settings.bash" ] || . "$XDG_CONFIG_HOME/bash/settings.bash"
+[ ! -r "$XDG_CONFIG_HOME/bash/plugins.bash" ] || . "$XDG_CONFIG_HOME/bash/plugins.bash"
+[ ! -r "$XDG_CONFIG_HOME/shell/aliases.sh" ] || . "$XDG_CONFIG_HOME/shell/aliases.sh"
+[ ! -r "$XDG_CONFIG_HOME/bash/prompt.bash" ] || . "$XDG_CONFIG_HOME/bash/prompt.bash"
 
 if [ -f ~/.shellrc_local ]; then
     source ~/.shellrc_local

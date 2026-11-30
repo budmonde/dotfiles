@@ -1,7 +1,9 @@
 import argparse
+import json
 import os
 import re
 import signal
+import shutil
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -16,6 +18,7 @@ from recipe_resolver import RecipeError, has_install_fragments, resolve_fragment
 RECIPE_NAME = re.compile(r"^(?P<order>[0-9]{2})-(?P<tag>[a-z0-9][a-z0-9-]*)$")
 RANGE_SELECTOR = re.compile(r"^(?P<start>[0-9]{2})\.\.\.(?P<end>[0-9]{2})$")
 WORKFLOWS = {"install", "test"}
+XDG_ROOTS = ("XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME")
 
 
 class _RecipeArgumentParser(argparse.ArgumentParser):
@@ -193,7 +196,58 @@ def initialize_envtest() -> None:
     )
 
 
+def recipe_environment(repo_root: Path, configs: Sequence[str]) -> dict:
+    child = {**os.environ, "DOTFILES_ROOT": str(repo_root)}
+    child.pop("DOTFILES_HOST_ROOT", None)
+    dump = "import json, os; print(json.dumps(dict(os.environ)))"
+    if os.name == "nt":
+        powershell = shutil.which("pwsh") or shutil.which("powershell")
+        if powershell is None:
+            raise RecipeError("PowerShell is required to load the recipe environment.")
+        child["DOTFILES_RECIPE_PYTHON"] = sys.executable
+        script = """
+            $ErrorActionPreference = 'Stop'
+            $config = Join-Path $env:DOTFILES_ROOT 'config'
+            & {{
+                . (Join-Path $config 'powershell/functions.ps1')
+                . (Join-Path $config 'environment.ps1')
+            }} | ForEach-Object {{ [Console]::Error.WriteLine($_) }}
+            & $env:DOTFILES_RECIPE_PYTHON -c '{}'
+            exit $LASTEXITCODE
+        """.format(dump.replace("'", "''"))
+        command = [powershell, "-NoProfile", "-NonInteractive", "-Command", script]
+    else:
+        for config in map(Path, configs):
+            if config.parent == Path("recipes/00-base/unix"):
+                family = config.name.split(".", 1)[0]
+                if family in {"before", "after", "test"}:
+                    continue
+                host_dir = repo_root / "config/hosts" / family
+                if (host_dir / "hostenv.sh").is_file():
+                    child["DOTFILES_HOST_ROOT"] = str(host_dir)
+                    break
+
+        command = [
+            "bash", "--noprofile", "--norc", "-c",
+            '. "$DOTFILES_ROOT/config/shellenv" >&2 || exit; exec "$@"',
+            "recipe-environment", sys.executable, "-c", dump,
+        ]
+        child.pop("BASH_ENV", None)
+
+    resolved = json.loads(subprocess.check_output(command, cwd=repo_root, env=child, text=True))
+    for key in XDG_ROOTS:
+        if not Path(resolved.get(key, "")).is_absolute():
+            raise RecipeError("{} must resolve to an absolute path.".format(key))
+    resolved.pop("DOTFILES_HOST_ROOT", None)
+    resolved.pop("DOTFILES_RECIPE_PYTHON", None)
+    return resolved
+
+
 def run_install(repo_root: Path, configs: Sequence[str], arguments: Sequence[str]) -> int:
+    environment = recipe_environment(repo_root, configs)
+    if "--dry-run" not in arguments:
+        for key in XDG_ROOTS:
+            Path(environment[key]).mkdir(parents=True, exist_ok=True)
     initialize_install_submodules()
     plugins = COMMON_ROOT / "dotbot-plugins"
     plugin_root = plugins / "install"
@@ -212,12 +266,12 @@ def run_install(repo_root: Path, configs: Sequence[str], arguments: Sequence[str
         *arguments,
     ]
     dotbot = COMMON_ROOT / "dotbot" / "bin" / "dotbot"
-    return run_dotbot(dotbot, invocation, cwd=repo_root)
+    return run_dotbot(dotbot, invocation, cwd=repo_root, environment=environment)
 
 
 def run_test(repo_root: Path, configs: Sequence[str], arguments: Sequence[str]) -> int:
     initialize_envtest()
-    environment = os.environ.copy()
+    environment = recipe_environment(repo_root, configs)
     if environment.get("DOTFILES_MACHINE_ID"):
         environment["ENVTEST_MACHINE_ID"] = environment["DOTFILES_MACHINE_ID"]
     else:
@@ -286,7 +340,7 @@ def main(
             print("No selected recipes apply on this host.", file=sys.stderr)
             return 0
         return propagate_returncode(run(root, configs, remaining))
-    except (OSError, RecipeError, subprocess.CalledProcessError) as error:
+    except (OSError, ValueError, RecipeError, subprocess.CalledProcessError) as error:
         print(str(error), file=sys.stderr)
         return 2
 
