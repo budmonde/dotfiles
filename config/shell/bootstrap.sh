@@ -19,3 +19,4 @@ path_prepend "$XDG_DATA_HOME/fnm"
 # Personal paths
 path_prepend "$HOME/.local/bin"
 path_prepend "$HOME/bin"
+ldlibpath_prepend "$HOME/.local/lib"

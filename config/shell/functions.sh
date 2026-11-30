@@ -7,42 +7,30 @@ path_without_entry() {
     '
 }
 
-path_remove() {
-    PATH=$(path_without_entry "$PATH" "$1")
+path_update() {
+    local variable_name="$1" operation="$2" entry="$3" value
+    eval 'value="${'"$variable_name"'-}"'
+    case "$operation" in
+        append) value="${value:+$value:}$entry" ;;
+        prepend) value="$entry${value:+:$value}" ;;
+        remove) value=$(path_without_entry "$value" "$entry") ;;
+        *) return 2 ;;
+    esac
+    export "$variable_name=$value"
 }
 
-path_append() {
-    path_remove "$1"
-    PATH="${PATH:+"$PATH:"}$1"
-}
+path_remove() { path_update PATH remove "$1"; }
+path_append() { path_update PATH append "$1"; }
+path_prepend() { path_update PATH prepend "$1"; }
 
-path_prepend() {
-    path_remove "$1"
-    PATH="$1${PATH:+":$PATH"}"
-}
-manpath_remove() {
-    MANPATH=$(path_without_entry "${MANPATH:-}" "$1")
-}
+manpath_remove() { path_update MANPATH remove "$1"; }
+manpath_append() { path_update MANPATH append "$1"; }
+manpath_prepend() { path_update MANPATH prepend "$1"; }
 
-manpath_append() {
-    manpath_remove "$1"
-    MANPATH="${MANPATH:+"$MANPATH:"}$1"
-}
+infopath_remove() { path_update INFOPATH remove "$1"; }
+infopath_append() { path_update INFOPATH append "$1"; }
+infopath_prepend() { path_update INFOPATH prepend "$1"; }
 
-manpath_prepend() {
-    manpath_remove "$1"
-    MANPATH="$1${MANPATH:+":$MANPATH"}"
-}
-infopath_remove() {
-    INFOPATH=$(path_without_entry "${INFOPATH:-}" "$1")
-}
-
-infopath_append() {
-    infopath_remove "$1"
-    INFOPATH="${INFOPATH:+"$INFOPATH:"}$1"
-}
-
-infopath_prepend() {
-    infopath_remove "$1"
-    INFOPATH="$1${INFOPATH:+":$INFOPATH"}"
-}
+ldlibpath_remove() { path_update LD_LIBRARY_PATH remove "$1"; }
+ldlibpath_append() { path_update LD_LIBRARY_PATH append "$1"; }
+ldlibpath_prepend() { path_update LD_LIBRARY_PATH prepend "$1"; }
