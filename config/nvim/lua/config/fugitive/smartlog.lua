@@ -30,11 +30,24 @@ local highlights = {
     FugitiveSmartlogTag = "Yellow",
 }
 
-local function configure_syntax()
-    local result = vim.fn.FugitiveResult(vim.api.nvim_get_current_buf())
+local function configure_buffer(result, on_attach)
+    result = result or vim.fn.FugitiveResult(vim.api.nvim_get_current_buf())
     local alias = type(result) == "table" and result.args and result.args[1]
     if not aliases[alias] then
         return
+    end
+
+    if on_attach then
+        on_attach(vim.api.nvim_get_current_buf(), {
+            refresh = function()
+                local args = { "++curwin", "-p" }
+                for _, arg in ipairs(vim.list_extend(vim.deepcopy(result.flags or {}), result.args)) do
+                    table.insert(args, vim.fn.shellescape(arg))
+                end
+                vim.cmd.Git({ args = { table.concat(args, " ") } })
+                configure_buffer(result, on_attach)
+            end,
+        })
     end
 
     vim.cmd([[
@@ -58,11 +71,14 @@ local function configure_syntax()
     end
 end
 
-function M.setup(group)
+function M.setup(group, options)
+    options = options or {}
     vim.api.nvim_create_autocmd("User", {
         group = group,
         pattern = "FugitivePager",
-        callback = configure_syntax,
+        callback = function()
+            configure_buffer(nil, options.on_attach)
+        end,
     })
 end
 

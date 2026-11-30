@@ -9,10 +9,11 @@ function M.init()
     vim.g.fugitive_focus_gained = 1
 end
 
-function M.setup()
+function M.setup(options)
+    options = options or {}
     local group = vim.api.nvim_create_augroup("fugitive_customizations", { clear = true })
     folds.setup(group)
-    smartlog.setup(group)
+    smartlog.setup(group, options.smartlog)
 end
 
 return M

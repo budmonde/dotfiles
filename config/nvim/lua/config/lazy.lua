@@ -259,7 +259,17 @@ local filesystem_plugins = {
             require("config.fugitive").init()
         end,
         config = function()
-            require("config.fugitive").setup()
+            require("config.fugitive").setup({
+                smartlog = {
+                    on_attach = function(buffer, actions)
+                        vim.keymap.set("n", "R", actions.refresh, {
+                            buffer = buffer,
+                            silent = true,
+                            desc = "Refresh Git smartlog",
+                        })
+                    end,
+                },
+            })
         end,
     },
 }
