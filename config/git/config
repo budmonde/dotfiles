@@ -33,6 +33,8 @@
 	mnemonicPrefix = true
 	colorMoved = zebra
 	submodule = log
+	# Skip submodule checks; use --ignore-submodules=none to inspect them.
+	ignoreSubmodules = all
 
 [grep]
 	lineNumber = true

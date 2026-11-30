@@ -177,6 +177,10 @@ local filesystem_plugins = {
                     change_dir = { enable = true, global = false },
                 },
                 renderer = {
+                    decorators = {
+                        "Git", "Open", "Hidden", "Modified", "Bookmark", "Diagnostics",
+                        require("config.submodule_decorator"), "Copied", "Cut",
+                    },
                     icons = {
                         show = {
                             file = use_nerd_fonts,
