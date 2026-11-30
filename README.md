@@ -13,7 +13,10 @@ After bootstrap, run the printed installer and tester commands.
 
 ### Unix
 
-Run with Git and Python 3.9 or newer.
+Run bootstrap with an existing Git executable and Python 3.9 or newer.
+On Linux, bootstrap and the base recipe can build and install a newer Git without sudo if the available version is older than 2.36.
+A build requires a C compiler, Make, Perl, `curl`, `tar`, the OpenSSL, expat, and zlib development libraries, and an installed libcurl runtime.
+See the [Linux Git installer](install/resources/git.unix.py) for release selection and libcurl detection.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/budmonde/dotfiles/main/bootstrap/init.sh | bash
@@ -99,6 +102,8 @@ Run one common group:
 ```text
 ./test.sh --check git
 ```
+
+The Git check verifies that the executable selected by `PATH` is version 2.36 or newer.
 
 Repeat `--check` to run a small set of groups:
 

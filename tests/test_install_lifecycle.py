@@ -137,11 +137,79 @@ class GitInstallerTests(unittest.TestCase):
             self.installer.shutil, "which", return_value="/usr/bin/tool"
         ), mock.patch.object(self.installer, "run", side_effect=stage), mock.patch.object(
             self.installer, "version", return_value=(2, 56, 0)
-        ), mock.patch.object(self.installer, "capture", return_value=subprocess.CompletedProcess([], 1, stdout="")):
+        ), mock.patch.object(self.installer, "curl_build_flags", return_value=[]), mock.patch.object(
+            self.installer, "capture", return_value=subprocess.CompletedProcess([], 1, stdout="")
+        ):
             with self.assertRaisesRegex(CORE.InstallerError, "HTTPS helper"):
                 self.installer.install()
         self.assertEqual(self.link.read_text(), "previous installation")
         self.assertEqual(list(self.installation.parent.iterdir()), [self.installation])
+
+
+    def test_rate_limited_api_falls_back_to_stable_git_refs(self):
+        refs = subprocess.CompletedProcess([], 0, stdout=(
+            "a\trefs/tags/v2.57.0-rc0\n"
+            "b\trefs/tags/v2.56.1\n"
+            "c\trefs/tags/v2.9.5\n"
+        ))
+        with mock.patch.object(self.installer, "capture", return_value=subprocess.CompletedProcess([], 22, stdout="")), mock.patch.object(
+            self.installer.shutil, "which", return_value="/usr/bin/git"
+        ), mock.patch.object(self.installer.subprocess, "run", return_value=refs):
+            self.assertEqual(self.installer.latest_version(), "2.56.1")
+
+    def test_existing_curl_development_package_needs_no_download(self):
+        with mock.patch.object(self.installer, "curl_probe", return_value=True), mock.patch.object(
+            self.installer, "run"
+        ) as run:
+            self.assertEqual(self.installer.curl_build_flags(Path(self.temporary.name)), [])
+        run.assert_not_called()
+
+    def test_missing_curl_headers_use_matching_runtime_and_explicit_link_flags(self):
+        library = mock.Mock()
+        library.curl_version.return_value = b"libcurl/7.81.0 OpenSSL/3.0.2"
+        with mock.patch.object(self.installer, "curl_probe", side_effect=[False, True]), mock.patch.object(
+            self.installer.ctypes.util, "find_library", return_value="libcurl.so.4"
+        ), mock.patch.object(self.installer.ctypes, "CDLL", return_value=library), mock.patch.object(
+            self.installer, "run"
+        ) as run:
+            flags = self.installer.curl_build_flags(Path(self.temporary.name))
+        self.assertIn("CURL_LIBCURL=-l:libcurl.so.4", flags)
+        self.assertTrue(any(flag.startswith("CURL_CFLAGS=-I") for flag in flags))
+        self.assertIn("https://github.com/curl/curl/archive/refs/tags/curl-7_81_0.tar.gz", run.call_args_list[0].args[0])
+
+    def test_unusable_curl_runtime_stops_before_building_git(self):
+        with mock.patch.object(self.installer, "curl_probe", return_value=False), mock.patch.object(
+            self.installer.ctypes.util, "find_library", return_value=None
+        ):
+            with self.assertRaisesRegex(CORE.InstallerError, "libcurl runtime"):
+                self.installer.curl_build_flags(Path(self.temporary.name))
+
+    def test_link_publication_stages_on_destination_filesystem(self):
+        binary = self.installation / "bin/git"
+        binary.parent.mkdir(parents=True)
+        binary.write_text("installed Git")
+        original_replace = Path.replace
+
+        def same_filesystem_replace(source, target):
+            if source.parent.parent != Path(target).parent:
+                raise OSError(18, "Invalid cross-device link")
+            return original_replace(source, target)
+
+        with mock.patch.object(Path, "replace", same_filesystem_replace):
+            self.installer.publish_link(binary, self.link)
+        self.assertEqual(self.link.read_text(), "installed Git")
+        self.assertEqual(list(self.link.parent.iterdir()), [self.link])
+
+    def test_managed_link_through_data_directory_alias_is_repairable(self):
+        (self.installation / "bin").mkdir(parents=True)
+        (self.installation / "bin/git").write_text("old Git")
+        alias = Path(self.temporary.name) / "alias"
+        alias.symlink_to(self.installation.parent)
+        self.link.parent.mkdir()
+        self.link.symlink_to(self.installation / "bin/git")
+        self.installer.paths.return_value = (alias / "git-install", self.link)
+        with mock.patch.object(self.installer, "version", return_value=(2, 34, 1)):
+            self.assertEqual(self.installer.state(), "drifted")
 
 
 class WindowsEnvironmentBackendTests(unittest.TestCase):

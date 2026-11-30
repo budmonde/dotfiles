@@ -1,3 +1,5 @@
+import ctypes
+import ctypes.util
 import json
 import os
 import platform
@@ -38,7 +40,7 @@ def state():
     if platform.system() != "Linux":
         return "unsupported"
     installation, link = paths()
-    if link.is_symlink() and link.resolve() == installation / "bin/git":
+    if link.is_symlink() and link.resolve() == (installation / "bin/git").resolve():
         if not link.exists() or version(link) < minimum_version:
             return "drifted"
         return "current"
@@ -69,9 +71,22 @@ def latest_version():
         "curl", "-fsSL", "--max-time", "60",
         "https://api.github.com/repos/git/git/tags?per_page=100",
     ])
-    if result.returncode:
-        raise InstallerError("Could not resolve the latest stable Git tag")
-    tags = json.loads(result.stdout)
+    tags = []
+    if result.returncode == 0:
+        tags = json.loads(result.stdout)
+    elif shutil.which("git"):
+        diagnostic("GitHub tags API unavailable; querying upstream Git refs")
+        try:
+            refs = subprocess.run(
+                ["git", "-c", "core.fsmonitor=", "ls-remote", "--tags", "--refs",
+                 "https://github.com/git/git.git", "refs/tags/v[0-9]*"],
+                stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=90,
+            )
+        except subprocess.TimeoutExpired as error:
+            raise InstallerError("Timed out querying upstream Git tags") from error
+        if refs.returncode:
+            raise InstallerError("Could not query upstream Git tags: {}".format(refs.stderr.strip()))
+        tags = [{"name": line.split("refs/tags/")[-1]} for line in refs.stdout.splitlines()]
     versions = [
         tuple(map(int, match.groups()))
         for tag in tags
@@ -83,10 +98,55 @@ def latest_version():
     return ".".join(map(str, max(versions)))
 
 
+def curl_probe(directory, flags):
+    return subprocess.run(
+        ["cc", "-x", "c", "-", "-o", str(directory / "curl-probe")] + flags,
+        input="#include <curl/curl.h>\nint main(void) { return curl_global_init(0); }\n",
+        capture_output=True, text=True, timeout=30,
+    ).returncode == 0
+
+
+def curl_build_flags(directory):
+    if curl_probe(directory, ["-lcurl"]):
+        return []
+    library_name = ctypes.util.find_library("curl")
+    if not library_name:
+        raise InstallerError("Building Git requires the libcurl runtime or development package")
+    library = ctypes.CDLL(library_name)
+    library.curl_version.restype = ctypes.c_char_p
+    match = re.match(rb"libcurl/(\d+\.\d+\.\d+)\b", library.curl_version())
+    if not match:
+        raise InstallerError("Could not determine the installed libcurl version")
+    curl_version = match[1].decode("ascii")
+    diagnostic("Staging curl {} headers for the installed runtime".format(curl_version))
+    headers = directory / "curl-headers"
+    headers.mkdir()
+    archive = directory / "curl.tar.gz"
+    run([
+        "curl", "-fsSL", "--max-time", "300",
+        "https://github.com/curl/curl/archive/refs/tags/curl-{}.tar.gz".format(curl_version.replace(".", "_")),
+        "-o", archive,
+    ])
+    run(["tar", "-xzf", archive, "--strip-components=1", "-C", headers])
+    include = "-I{}".format(headers / "include")
+    link = library_name if os.path.isabs(library_name) else "-l:{}".format(library_name)
+    if not curl_probe(directory, [include, link]):
+        raise InstallerError("Could not compile and link against the installed libcurl; install its development package")
+    return ["CURL_CFLAGS={}".format(include), "CURL_LIBCURL={}".format(link)]
+
+
+def publish_link(binary, link):
+    link.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".git-link-", dir=link.parent) as directory:
+        replacement = Path(directory) / "git"
+        replacement.symlink_to(binary)
+        replacement.replace(link)
+
+
 def install():
     installation, link = paths()
     if link.exists() or link.is_symlink():
-        if not link.is_symlink() or link.resolve() != installation / "bin/git":
+        if not link.is_symlink() or link.resolve() != (installation / "bin/git").resolve():
             raise InstallerError("Refusing to replace an unmanaged {}".format(link))
     if installation.is_symlink() or installation.exists() and not installation.is_dir():
         raise InstallerError("Refusing to replace {}".format(installation))
@@ -99,6 +159,7 @@ def install():
     installation.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".git-build-", dir=installation.parent) as directory:
         temporary = Path(directory)
+        curl_flags = curl_build_flags(temporary)
         archive = temporary / "git.tar.gz"
         run([
             "curl", "-fsSL", "--max-time", "300",
@@ -110,7 +171,7 @@ def install():
         arguments = [
             "make", "-j2", "prefix={}".format(installation),
             "NO_GETTEXT=YesPlease", "NO_TCLTK=YesPlease", "NO_RUST=YesPlease",
-        ]
+        ] + curl_flags
         run(arguments + ["all"], cwd=source)
         staging = temporary / "staging"
         run(arguments + ["DESTDIR={}".format(staging), "install"], cwd=source)
@@ -125,10 +186,7 @@ def install():
             helper = capture([str(installation / "bin/git"), "--exec-path"])
             if helper.returncode or not (Path(helper.stdout.strip()) / "git-remote-https").is_file():
                 raise InstallerError("The installed Git HTTPS helper is missing")
-            link.parent.mkdir(parents=True, exist_ok=True)
-            replacement = temporary / "git-link"
-            replacement.symlink_to(installation / "bin/git")
-            replacement.replace(link)
+            publish_link(installation / "bin/git", link)
         except BaseException:
             if installation.exists():
                 shutil.rmtree(installation)

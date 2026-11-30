@@ -61,7 +61,8 @@ checks:
       "$XDG_CONFIG_HOME/git": config/git
     paths: [git]
     commands:
-      version: [git --version, git version]
+      # Keep the minimum in sync with install/resources/git.unix.py.
+      version: [git --version, '(?m)^git version (?:2\.(?:3[6-9]|[4-9]\d|[1-9]\d{2,})|(?:[3-9]|[1-9]\d+)\.\d+)\.\d+\b']
       configuration: [git config --show-origin --get user.email, '(?i)config[\\/]git[\\/]config"?\s+budmonde@gmail\.com']
       submodules: ["git submodule status --recursive", "!(?m)^-"]
 
