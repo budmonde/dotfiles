@@ -162,8 +162,13 @@ function M.setup(group)
         group = group,
         pattern = "FugitiveCommit",
         callback = function()
-            vim.wo.foldmethod = "syntax"
-            vim.wo.foldtext = "v:lua.require'config.fugitive'.foldtext()"
+            -- Preserve the window defaults used when opening ordinary buffers.
+            vim.api.nvim_set_option_value("foldmethod", "syntax", { scope = "local", win = 0 })
+            vim.api.nvim_set_option_value(
+                "foldtext",
+                "v:lua.require'config.fugitive'.foldtext()",
+                { scope = "local", win = 0 }
+            )
         end,
     })
 end

@@ -64,6 +64,44 @@ local function test_modified_file()
     assert_equal(chunks[#chunks], { "lua/config.lua", "Folded" })
 end
 
+local function test_folds_stay_in_commit_view()
+    vim.opt.foldmethod = "manual"
+    vim.opt.foldtext = "foldtext()"
+    vim.cmd("enew!")
+    local commit_buffer = vim.api.nvim_get_current_buf()
+    vim.api.nvim_buf_set_name(commit_buffer, "fold-test-commit")
+    vim.bo.filetype = "git"
+    vim.api.nvim_exec_autocmds("User", { pattern = "FugitiveCommit" })
+    assert_equal(vim.wo.foldmethod, "syntax")
+    assert_equal(vim.api.nvim_get_option_value("foldmethod", { scope = "global" }), "manual")
+    assert_equal(vim.api.nvim_get_option_value("foldtext", { scope = "global" }), "foldtext()")
+
+    local function check_json()
+        vim.api.nvim_buf_set_lines(0, 0, -1, false, {
+            "{", '  "items": [', "    1,", "    2", "  ]", "}",
+        })
+        vim.bo.filetype = "json"
+        vim.cmd.runtime("syntax/json.vim")
+        assert_equal(vim.wo.foldmethod, "manual")
+        assert_equal(vim.wo.foldtext, "foldtext()")
+        assert_equal(vim.fn.foldclosed(1), -1)
+        -- Verify the fixture would collapse if syntax folding leaked into it.
+        vim.api.nvim_set_option_value("foldmethod", "syntax", { scope = "local", win = 0 })
+        assert_equal(vim.fn.foldclosed(1), 1)
+    end
+
+    vim.cmd("new")
+    check_json()
+    vim.cmd("close!")
+    vim.cmd("enew!")
+    check_json()
+    vim.api.nvim_set_current_buf(commit_buffer)
+    assert_equal(vim.wo.foldmethod, "syntax")
+    assert_equal(vim.wo.foldtext, "v:lua.require'config.fugitive'.foldtext()")
+    vim.cmd("enew!")
+    vim.api.nvim_buf_delete(commit_buffer, { force = true })
+end
+
 local function test_added_file()
     local rendered, chunks = fold({
         "diff --git a/lua/new.lua b/lua/new.lua",
@@ -199,6 +237,7 @@ local function test_spaces_and_quoted_paths()
 end
 
 local tests = {
+    test_folds_stay_in_commit_view,
     test_modified_file,
     test_added_file,
     test_deleted_file,

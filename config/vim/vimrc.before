@@ -28,7 +28,9 @@ endfunction
 augroup CrossPlatformLineEndings
     autocmd!
     autocmd BufWinEnter * call <SID>NormalizeMixedLineEndings()
-    autocmd BufNewFile * setlocal fileformat=unix
+    " Fugitive also fires BufNewFile for nonmodifiable revision buffers; changing
+    " fileformat there raises E21. Default to LF only for editable text files.
+    autocmd BufNewFile * if &l:buftype ==# '' && &l:modifiable && !&l:binary | setlocal fileformat=unix | endif
 augroup END
 
 " XDG state directory for viminfo (Vim only; Neovim uses ShaDa)
