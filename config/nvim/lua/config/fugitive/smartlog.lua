@@ -1,4 +1,13 @@
 local M = {}
+local attach_callback
+
+local function reopen(result)
+    local args = { "++curwin", "-p" }
+    for _, arg in ipairs(vim.list_extend(vim.deepcopy(result.flags or {}), result.args)) do
+        table.insert(args, vim.fn.shellescape(arg))
+    end
+    vim.cmd.Git({ args = { table.concat(args, " ") } })
+end
 
 local aliases = {
     sl = true,
@@ -30,6 +39,25 @@ local highlights = {
     FugitiveSmartlogTag = "Yellow",
 }
 
+local function session_result(result)
+    return { git_dir = result.git_dir, flags = result.flags or {}, args = result.args }
+end
+
+function M.capture(buffer)
+    local result = vim.b[buffer].smartlog_session
+    if result then
+        return result
+    end
+    -- Also handle smartlogs opened before the session module was loaded.
+    local title = vim.b[buffer].tab_title
+    if title and title.kind == "git" and title.title == "smartlog" then
+        result = vim.fn.FugitiveResult(buffer)
+        if type(result) == "table" and result.args then
+            return session_result(result)
+        end
+    end
+end
+
 local function configure_buffer(result, on_attach)
     result = result or vim.fn.FugitiveResult(vim.api.nvim_get_current_buf())
     local alias = type(result) == "table" and result.args and result.args[1]
@@ -37,14 +65,13 @@ local function configure_buffer(result, on_attach)
         return
     end
 
+    vim.b.tab_title = require("config.fugitive.titles").for_repository(result.git_dir, "smartlog")
+    vim.b.smartlog_session = session_result(result)
+
     if on_attach then
         on_attach(vim.api.nvim_get_current_buf(), {
             refresh = function()
-                local args = { "++curwin", "-p" }
-                for _, arg in ipairs(vim.list_extend(vim.deepcopy(result.flags or {}), result.args)) do
-                    table.insert(args, vim.fn.shellescape(arg))
-                end
-                vim.cmd.Git({ args = { table.concat(args, " ") } })
+                reopen(result)
                 configure_buffer(result, on_attach)
             end,
         })
@@ -73,6 +100,7 @@ end
 
 function M.setup(group, options)
     options = options or {}
+    attach_callback = options.on_attach
     vim.api.nvim_create_autocmd("User", {
         group = group,
         pattern = "FugitivePager",
@@ -80,6 +108,17 @@ function M.setup(group, options)
             configure_buffer(nil, options.on_attach)
         end,
     })
+end
+
+function M.restore(window, result)
+    -- Supply a Git repository without changing the window's directory or
+    -- assigning Git state to an editing buffer.
+    local buffer = vim.api.nvim_create_buf(false, true)
+    vim.bo[buffer].bufhidden = "wipe"
+    vim.b[buffer].git_dir = result.git_dir
+    vim.api.nvim_win_set_buf(window, buffer)
+    reopen(result)
+    configure_buffer(result, attach_callback)
 end
 
 return M

@@ -96,15 +96,54 @@ local function pick_window(windows)
     return choices[response:upper()]
 end
 
-local function target_window(tree_window)
+local function select_window(tree_window, empty)
     local windows = usable_windows(tree_window)
     if #windows == 0 then
-        vim.cmd("rightbelow vnew")
-        return vim.api.nvim_get_current_win(), vim.api.nvim_get_current_buf()
+        return empty()
     elseif #windows == 1 then
         return windows[1]
     end
     return pick_window(windows)
+end
+
+local function target_window(tree_window)
+    return select_window(tree_window, function()
+        vim.cmd("rightbelow vnew")
+        return vim.api.nvim_get_current_win(), vim.api.nvim_get_current_buf()
+    end)
+end
+
+-- Share the tab-scoped picker with ordinary nvim-tree file opens.
+function M.pick_window()
+    return select_window(vim.api.nvim_get_current_win(), function()
+        -- An invalid target lets nvim-tree create the requested split itself.
+        return 0
+    end)
+end
+
+function M.open_without_picker()
+    -- The pinned version falls back to the last target even in another tab.
+    local lib = require("nvim-tree.lib")
+    local tree_window = vim.api.nvim_get_current_win()
+    if not vim.tbl_contains(usable_windows(tree_window), lib.target_winid) then
+        lib.set_target_win()
+    end
+    nvim_tree_api.node.open.no_window_picker()
+end
+
+function M.open_horizontal()
+    local tree_window = vim.api.nvim_get_current_win()
+    local node = nvim_tree_api.tree.get_node_under_cursor()
+    if not node or node.nodes or #usable_windows(tree_window) > 0 then
+        nvim_tree_api.node.open.horizontal()
+        return
+    end
+
+    -- nvim-tree's no-target fallback always splits vertically. Supply the
+    -- horizontal editor and use the ordinary open action to fill it.
+    vim.cmd("belowright new")
+    vim.api.nvim_set_current_win(tree_window)
+    nvim_tree_api.node.open.edit(node)
 end
 
 local function use_repository_context(window, git_dir, buffer)

@@ -13,6 +13,7 @@ function M.setup(options)
     options = options or {}
     local group = vim.api.nvim_create_augroup("fugitive_customizations", { clear = true })
     folds.setup(group)
+    require("config.fugitive.titles").setup(group)
     smartlog.setup(group, options.smartlog)
 end
 

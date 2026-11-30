@@ -47,38 +47,22 @@ local appearance_plugins = {
         config = function()
             local use_nerd_fonts = vim.g.use_nerd_fonts ~= 0  -- default true
 
-            -- Fugitive extension that adds the repo name left of the branch.
-            -- fugitive bufnames look like fugitive:///<repo>/.git// (with a
-            -- leading slash before the drive letter on Windows).
-            local fugitive_extension = {
-                sections = {
-                    lualine_a = {
-                        function()
-                            local dir = vim.api.nvim_buf_get_name(0)
-                                :gsub("^fugitive://", "")
-                                :gsub("//.*$", "")
-                                :gsub("/%.git/?$", "")
-                                :gsub("^/(%a:)", "%1")
-                            return vim.fn.fnamemodify(dir, ":t")
-                        end,
-                        function()
-                            return " " .. vim.fn.FugitiveHead()
-                        end,
-                    },
-                    lualine_z = { "location" },
-                },
-                filetypes = { "fugitive" },
-            }
+            local lualine = require("lualine")
+            local defaults = lualine.get_config()
+            local git_statusline = require("config.git_statusline")
 
-            require("lualine").setup({
+            lualine.setup({
                 options = {
                     theme = "gruvbox-material",
                     icons_enabled = use_nerd_fonts,
                     section_separators = use_nerd_fonts and { left = '', right = '' } or { left = '', right = '' },
                     component_separators = use_nerd_fonts and { left = '', right = '' } or { left = '|', right = '|' },
                 },
-                extensions = { "nvim-tree", fugitive_extension },
+                sections = git_statusline.sections(defaults.sections, true),
+                inactive_sections = git_statusline.sections(defaults.inactive_sections, false),
+                extensions = { "nvim-tree" },
             })
+            require("config.tab_labels").setup()
         end,
     },
 
@@ -150,6 +134,12 @@ local filesystem_plugins = {
                 map("<leader>gs", fugitive_tree.open_selected_status, "Git status for selected repository")
                 map("<leader>gc", fugitive_tree.open_selected_log, "Git commit log for selected repository")
                 map("<leader>gl", fugitive_tree.open_selected_smartlog, "Git smartlog for selected repository")
+
+                -- A new tab opened on a directory contains only the tree.
+                -- O skips the picker and can reuse a window from another tab.
+                -- Ctrl-x needs a horizontal split where nvim-tree falls back to a vertical one.
+                map("O", fugitive_tree.open_without_picker, "Open: No Window Picker")
+                map("<C-x>", fugitive_tree.open_horizontal, "Open: Horizontal Split")
             end
 
             require("nvim-tree").setup({
@@ -183,6 +173,7 @@ local filesystem_plugins = {
                 },
                 actions = {
                     change_dir = { enable = true, global = false },
+                    open_file = { window_picker = { picker = fugitive_tree.pick_window } },
                 },
                 renderer = {
                     decorators = {
@@ -220,6 +211,7 @@ local filesystem_plugins = {
                     },
                 },
             })
+            require("config.tree_session").setup()
         end,
     },
 
@@ -531,7 +523,10 @@ local keybinding_plugins = {
             local persistence = require("persistence")
             persistence.setup({
                 dir = vim.fn.stdpath("state") .. "/sessions/",
+                need = 0,
             })
+            local session_views = require("config.session")
+            session_views.setup(persistence)
 
             -- Auto-load session if nvim started without arguments
             vim.api.nvim_create_autocmd("VimEnter", {
@@ -574,7 +569,7 @@ local keybinding_plugins = {
 
             -- Manual keymaps
             vim.keymap.set("n", "<leader>ss", function()
-                persistence.save()
+                session_views.save(persistence)
                 vim.notify("Session saved")
             end, { desc = "Save session" })
             vim.keymap.set("n", "<leader>sl", function()
@@ -584,31 +579,10 @@ local keybinding_plugins = {
                 persistence.select()
             end, { desc = "Select session" })
             vim.keymap.set("n", "<leader>sD", function()
-                local uv = vim.uv or vim.loop
-                local cfg = require("persistence.config")
-                local items = {}
-                local have = {}
-                for _, session in ipairs(persistence.list()) do
-                    if uv.fs_stat(session) then
-                        local file = session:sub(#cfg.options.dir + 1, -5)
-                        local dir, branch = unpack(vim.split(file, "%%", { plain = true }))
-                        dir = dir:gsub("%%", "/")
-                        if not have[dir] then
-                            have[dir] = true
-                            items[#items + 1] = { session = session, dir = dir, branch = branch }
-                        end
-                    end
-                end
-                vim.ui.select(items, {
-                    prompt = "Delete a session: ",
-                    format_item = function(item)
-                        return vim.fn.fnamemodify(item.dir, ":p:~")
-                    end,
-                }, function(item)
-                    if item then
-                        os.remove(item.session)
-                        vim.notify("Deleted session: " .. vim.fn.fnamemodify(item.dir, ":p:~"))
-                    end
+                session_views.select(persistence, "Delete a session: ", function(item)
+                    os.remove(item.file)
+                    os.remove(session_views.sidecar(item.file))
+                    vim.notify("Deleted session: " .. vim.fn.fnamemodify(item.directory, ":p:~"))
                 end)
             end, { desc = "Delete session" })
             vim.keymap.set("n", "<leader>sd", function()

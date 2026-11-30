@@ -24,12 +24,6 @@ source ~/.vim/vimrc.before
 " bracketed-paste envelopes over SSH+tmux.
 set ttimeoutlen=50
 
-" Auto-set tab-local CWD to file's directory on new tabs
-augroup TabLocalCwd
-    autocmd!
-    autocmd TabNewEntered * if expand('%:p') != '' | tcd %:p:h | endif
-augroup END
-
 " Neovim-specific overrides
 set nolazyredraw               " lazyredraw behaves differently in neovim
 set autoread                   " Reload files changed outside of nvim
