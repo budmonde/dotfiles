@@ -6,5 +6,8 @@ export DOTFILES_ROOT="${DOTFILES_ROOT%/config/shellenv}"
 unset DOTFILES_HOST_ROOT
 . "$HOME/.shellenv" || return
 
+# Set this before /etc/zsh/zshrc runs so Ubuntu's compinit doesn't create ~/.zcompdump.
+skip_global_compinit=1
+
 # Runtime integrations mutate shell state; static values and paths stay in external and bootstrap.
 [ ! -r "$XDG_CONFIG_HOME/zsh/integrations.zsh" ] || . "$XDG_CONFIG_HOME/zsh/integrations.zsh"
