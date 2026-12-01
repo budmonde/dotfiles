@@ -15,6 +15,7 @@ function M.setup(options)
     folds.setup(group)
     require("config.fugitive.titles").setup(group)
     smartlog.setup(group, options.smartlog)
+    require("config.fugitive.review").setup(group)
 end
 
 return M

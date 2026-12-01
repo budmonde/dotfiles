@@ -27,6 +27,7 @@ set ttimeoutlen=50
 " Neovim-specific overrides
 set nolazyredraw               " lazyredraw behaves differently in neovim
 set autoread                   " Reload files changed outside of nvim
+set signcolumn=auto:3
 " Use Neovim's XDG state directory to keep its undo files separate from Vim's.
 set undodir&
 

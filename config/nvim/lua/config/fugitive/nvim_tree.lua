@@ -2,30 +2,46 @@ local M = {}
 
 local nvim_tree_api = require("nvim-tree.api")
 local nvim_tree_config = require("nvim-tree.config")
+local repository = require("config.fugitive.repository")
+local review = require("config.fugitive.review")
 
-local function selected_git_dir(node)
-    node = node or nvim_tree_api.tree.get_node_under_cursor()
-    local path = node and node.absolute_path
-    local git_dir = path and vim.fn.FugitiveExtractGitDir(path) or ""
-    if git_dir == "" then
-        vim.notify("The selected nvim-tree node is not in a Git repository", vim.log.levels.WARN)
-        return nil
-    end
-    return git_dir
+local ReviewDecorator = nvim_tree_api.Decorator:extend()
+local review_git_icons = {
+    M = { name = "unstaged", fallback = "M" },
+    A = { name = "untracked", fallback = "*" },
+    R = { name = "renamed", fallback = ">" },
+    D = { name = "deleted", fallback = "-" },
+    C = { name = "renamed", fallback = ">" },
+}
+
+function ReviewDecorator:new()
+    self.enabled = true
+    self.highlight_range = "none"
+    self.icon_placement = "right_align"
 end
 
-local function run_with_git_dir(git_dir, command)
-    local buffer = vim.api.nvim_get_current_buf()
-    local previous_git_dir = vim.b[buffer].git_dir
-    vim.b[buffer].git_dir = git_dir
-    local ok, error_message = pcall(command)
-    if vim.api.nvim_buf_is_valid(buffer) then
-        vim.b[buffer].git_dir = previous_git_dir
+function ReviewDecorator:icons(node)
+    local marker, in_review, deleted = review.marker(node.absolute_path)
+    if not in_review then
+        return
     end
-    if not ok then
-        vim.notify(error_message, vim.log.levels.ERROR)
+    local git = nvim_tree_config.g.git
+    if not marker or (marker == "Δ" and (not git.show_on_dirs or (node.open and not git.show_on_open_dirs))) then
+        return { { str = " ", hl = {} } }
     end
+    local git_icon = review_git_icons[marker]
+    local glyphs = nvim_tree_config.g.renderer.icons.glyphs.git
+    local icon = git_icon and glyphs[git_icon.name] or marker
+    if git_icon and marker == "A" and icon == "?" then
+        icon = git_icon.fallback
+    end
+    if vim.fn.strdisplaywidth(icon) ~= 1 then
+        icon = git_icon and git_icon.fallback or "~"
+    end
+    return { { str = icon, hl = { deleted and "Removed" or "Changed" } } }
 end
+
+M.ReviewDecorator = ReviewDecorator
 
 local function usable_windows(tree_window)
     local exclusions = nvim_tree_config.g.actions.open_file.window_picker.exclude
@@ -155,7 +171,7 @@ local function use_repository_context(window, git_dir, buffer)
 end
 
 local function open_selected_view(split_command, curwin_command)
-    local git_dir = selected_git_dir()
+    local git_dir = repository.selected_git_dir()
     if not git_dir then
         return
     end
@@ -167,14 +183,10 @@ local function open_selected_view(split_command, curwin_command)
 
     if context_buffer then
         use_repository_context(window, git_dir, context_buffer)
-        run_with_git_dir(git_dir, function()
-            vim.cmd(curwin_command)
-        end)
+        repository.run_with_git_dir(git_dir, curwin_command)
     else
         vim.api.nvim_set_current_win(window)
-        run_with_git_dir(git_dir, function()
-            vim.cmd(split_command)
-        end)
+        repository.run_with_git_dir(git_dir, split_command)
     end
 end
 
@@ -188,19 +200,19 @@ end
 
 function M.diff_selected_file()
     local node = nvim_tree_api.tree.get_node_under_cursor()
-    if not node or vim.fn.filereadable(node.absolute_path) == 0 or not selected_git_dir(node) then
+    if not node or vim.fn.filereadable(node.absolute_path) == 0 or not repository.selected_git_dir(node) then
         return
     end
 
     local tree_window = vim.api.nvim_get_current_win()
     nvim_tree_api.node.open.edit(node)
     if vim.api.nvim_get_current_win() ~= tree_window then
-        vim.cmd.Gvdiffsplit({ args = { "HEAD" }, bang = true })
+        review.diff_file()
     end
 end
 
 function M.open_selected_log()
-    local git_dir = selected_git_dir()
+    local git_dir = repository.selected_git_dir()
     if not git_dir then
         return
     end
