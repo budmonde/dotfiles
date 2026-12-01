@@ -3,8 +3,8 @@ local M = {}
 local nvim_tree_api = require("nvim-tree.api")
 local nvim_tree_config = require("nvim-tree.config")
 
-local function selected_git_dir()
-    local node = nvim_tree_api.tree.get_node_under_cursor()
+local function selected_git_dir(node)
+    node = node or nvim_tree_api.tree.get_node_under_cursor()
     local path = node and node.absolute_path
     local git_dir = path and vim.fn.FugitiveExtractGitDir(path) or ""
     if git_dir == "" then
@@ -184,6 +184,19 @@ end
 
 function M.open_selected_smartlog()
     open_selected_view("belowright Git -p sl", "Git ++curwin -p sl")
+end
+
+function M.diff_selected_file()
+    local node = nvim_tree_api.tree.get_node_under_cursor()
+    if not node or vim.fn.filereadable(node.absolute_path) == 0 or not selected_git_dir(node) then
+        return
+    end
+
+    local tree_window = vim.api.nvim_get_current_win()
+    nvim_tree_api.node.open.edit(node)
+    if vim.api.nvim_get_current_win() ~= tree_window then
+        vim.cmd.Gvdiffsplit({ args = { "HEAD" }, bang = true })
+    end
 end
 
 function M.open_selected_log()

@@ -134,6 +134,7 @@ local filesystem_plugins = {
                 map("<leader>gs", fugitive_tree.open_selected_status, "Git status for selected repository")
                 map("<leader>gc", fugitive_tree.open_selected_log, "Git commit log for selected repository")
                 map("<leader>gl", fugitive_tree.open_selected_smartlog, "Git smartlog for selected repository")
+                map("<leader>gd", fugitive_tree.diff_selected_file, "Diff selected file against HEAD")
 
                 -- A new tab opened on a directory contains only the tree.
                 -- O skips the picker and can reuse a window from another tab.
@@ -181,6 +182,7 @@ local filesystem_plugins = {
                         require("config.submodule_decorator"), "Copied", "Cut",
                     },
                     icons = {
+                        git_placement = "right_align",
                         show = {
                             file = use_nerd_fonts,
                             folder = true,
