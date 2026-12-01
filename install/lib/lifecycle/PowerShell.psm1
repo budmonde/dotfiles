@@ -13,6 +13,8 @@ Export-ModuleMember -Function @(
     'Invoke-PowerShellGalleryModule',
     'Invoke-WindowsEnvironmentVariable',
     'Invoke-WinGetPackage',
+    'New-DotbotInstallerDirectory',
+    'Remove-DotbotInstallerDirectory',
     'Restart-DotbotInstallerInPowerShellCore',
     'Send-WindowsEnvironmentChange',
     'Set-WindowsEnvironmentVariable',

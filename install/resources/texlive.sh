@@ -24,29 +24,29 @@ installer_status() {
     fi
 }
 
-install_texlive() {
+install_texlive() (
     local temporary archive installer_dir
-    temporary="$(mktemp -d)"
-    trap 'rm -rf "$temporary"' RETURN
+    local temporary_parent
+    temporary_parent="$(cd -- "${TMPDIR:-/tmp}" && pwd -P)" || return
+    temporary="$(mktemp -d "${temporary_parent%/}/dotbot-texlive.XXXXXX")" || return
+    trap 'installer_remove_directory "$temporary" "$temporary_parent" || exit 1' EXIT
     archive="$temporary/install-tl-unx.tar.gz"
-    curl -fsSL https://mirror.ctan.org/systems/texlive/tlnet/install-tl-unx.tar.gz -o "$archive"
-    installer_dir="$(tar -tzf "$archive" | head -1 | cut -d/ -f1)"
+    curl -fsSL https://mirror.ctan.org/systems/texlive/tlnet/install-tl-unx.tar.gz -o "$archive" || return
+    installer_dir="$(tar -tzf "$archive" | sed -n '1s|/.*||p')" || return
     [ -n "$installer_dir" ] || {
         installer_note 'Could not determine the TeX Live installer directory'
         return 1
     }
-    tar -xzf "$archive" -C "$temporary"
-    perl "$temporary/$installer_dir/install-tl" --no-interaction --texdir="$install_dir" >&2
+    tar -xzf "$archive" -C "$temporary" || return
+    perl "$temporary/$installer_dir/install-tl" --no-interaction --texdir="$install_dir" >&2 || return
     texlive_binary_dir >&2
-    trap - RETURN
-    rm -rf "$temporary"
-}
+)
 
 installer_apply() {
     local state
     state="$(installer_status)"
     if [ "$state" = absent ]; then
-        install_texlive
+        install_texlive || return
         installer_status
     else
         printf '%s\n' "$state"
@@ -65,7 +65,7 @@ installer_upgrade() {
     local binary_dir
     binary_dir="$(texlive_binary_dir || true)"
     if [ -z "$binary_dir" ]; then
-        install_texlive
+        install_texlive || return
     else
         "$binary_dir/tlmgr" update --self --all >&2
     fi

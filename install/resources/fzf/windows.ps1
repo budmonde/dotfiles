@@ -51,24 +51,24 @@ function Install-Fzf {
     param([string]$Version)
 
     $release = Get-FzfRelease -Version $Version
-    $temporaryDir = Join-Path $dataHome "fzf.install.$PID"
-    $sourceArchivePath = Join-Path $dataHome "fzf.source.$PID.zip"
-    $binaryArchivePath = Join-Path $dataHome "fzf.binary.$PID.zip"
-    $backupDir = $null
     $runtimeItems = @('bin', 'plugin', 'shell', 'LICENSE')
-
-    foreach ($path in @($temporaryDir, $sourceArchivePath, $binaryArchivePath)) {
-        if (Test-Path -LiteralPath $path) {
-            throw "Temporary fzf installation path already exists: $path"
-        }
-    }
     New-Item -ItemType Directory -Force -Path $dataHome | Out-Null
+    $work = New-DotbotInstallerDirectory -Parent $dataHome -Prefix 'fzf.install'
+    $destination = Join-Path $work.Parent.FullName 'fzf'
+    $temporaryDir = Join-Path $work.FullName 'extract'
+    $sourceArchivePath = Join-Path $work.FullName 'source.zip'
+    $binaryArchivePath = Join-Path $work.FullName 'binary.zip'
+    $backupDir = Join-Path $work.FullName 'previous'
+    $lockPath = "$destination.install.lock"
+    $locked = $false
+    $previousMoved = $false
+    $replacementPlaced = $false
+    $keepWork = $false
 
     try {
         Write-DotbotInstallerDiagnostic "Installing fzf $($release.Tag) into $installDir"
         Invoke-WebRequest -Uri "https://github.com/junegunn/fzf/archive/refs/tags/$($release.Tag).zip" -OutFile $sourceArchivePath
-        New-Item -ItemType Directory -Path $temporaryDir | Out-Null
-        Expand-Archive -LiteralPath $sourceArchivePath -DestinationPath $temporaryDir -Force
+        Expand-Archive -LiteralPath $sourceArchivePath -DestinationPath $temporaryDir
         $sourceDirectories = @(Get-ChildItem -LiteralPath $temporaryDir -Directory | Where-Object { $_.Name -like 'fzf-*' })
         if ($sourceDirectories.Count -ne 1) {
             throw "Could not resolve the fzf source directory for $($release.Tag)"
@@ -89,32 +89,44 @@ function Install-Fzf {
             throw 'Staged fzf binary validation failed'
         }
 
-        if (Test-Path -LiteralPath $installDir) {
-            if (-not (Test-Path -LiteralPath $installDir -PathType Container)) {
-                throw "Refusing to replace non-directory fzf installation: $installDir"
+        New-Item -ItemType Directory -Path $lockPath -ErrorAction Stop | Out-Null
+        $locked = $true
+        $existing = Get-Item -LiteralPath $destination -Force -ErrorAction SilentlyContinue
+        if ($existing) {
+            if (-not $existing.PSIsContainer -or ($existing.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                throw "Refusing to replace non-directory or reparse point fzf installation: $destination"
             }
-            $backupDir = Join-Path $dataHome "fzf.previous.$PID"
-            Move-Item -LiteralPath $installDir -Destination $backupDir
+            [IO.Directory]::Move($destination, $backupDir)
+            $previousMoved = $true
         }
-        Move-Item -LiteralPath $sourceDir -Destination $installDir
+        [IO.Directory]::Move($sourceDir, $destination)
+        $replacementPlaced = $true
         $null = & $binary --version
         if ($LASTEXITCODE -ne 0) {
             throw 'Active fzf binary validation failed'
         }
-        if ($backupDir) {
-            Remove-Item -LiteralPath $backupDir -Recurse -Force
-            $backupDir = $null
-        }
     } catch {
-        if ($backupDir -and (Test-Path -LiteralPath $backupDir)) {
-            Remove-Item -LiteralPath $installDir -Recurse -Force -ErrorAction SilentlyContinue
-            Move-Item -LiteralPath $backupDir -Destination $installDir
-            $backupDir = $null
+        try {
+            if ($replacementPlaced) {
+                [IO.Directory]::Move($destination, $sourceDir)
+            }
+            if ($previousMoved) {
+                [IO.Directory]::Move($backupDir, $destination)
+            }
+        } catch {
+            $keepWork = $true
+            Write-DotbotInstallerDiagnostic "fzf rollback failed. Recovery files are in $($work.FullName): $_"
         }
         throw
     } finally {
-        foreach ($path in @($temporaryDir, $sourceArchivePath, $binaryArchivePath)) {
-            Remove-Item -LiteralPath $path -Recurse -Force -ErrorAction SilentlyContinue
+        try {
+            if ($locked) {
+                [IO.Directory]::Delete($lockPath)
+            }
+        } finally {
+            if (-not $keepWork) {
+                Remove-DotbotInstallerDirectory -Directory $work -Parent $dataHome
+            }
         }
     }
 }

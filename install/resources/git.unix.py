@@ -143,6 +143,41 @@ def publish_link(binary, link):
         replacement.replace(link)
 
 
+def activate_git(payload, installation, link):
+    lock = installation.with_name(installation.name + ".install.lock")
+    lock.mkdir()
+    try:
+        if installation.is_symlink() or installation.exists() and not installation.is_dir():
+            raise InstallerError("Refusing to replace {}".format(installation))
+        recovery = Path(tempfile.mkdtemp(prefix=".git-recovery-", dir=installation.parent))
+        previous = recovery / "previous"
+        replacement_placed = False
+        try:
+            if installation.exists():
+                installation.rename(previous)
+            payload.rename(installation)
+            replacement_placed = True
+            helper = capture([str(installation / "bin/git"), "--exec-path"])
+            if helper.returncode or not (Path(helper.stdout.strip()) / "git-remote-https").is_file():
+                raise InstallerError("The installed Git HTTPS helper is missing")
+            publish_link(installation / "bin/git", link)
+        except BaseException:
+            try:
+                if replacement_placed:
+                    installation.rename(payload)
+                if previous.exists():
+                    if installation.exists() or installation.is_symlink():
+                        raise InstallerError("Git installation path is occupied: {}".format(installation))
+                    previous.rename(installation)
+            except (OSError, InstallerError) as error:
+                raise InstallerError("Git rollback failed. Recovery files are in {}".format(recovery)) from error
+            recovery.rmdir()
+            raise
+        shutil.rmtree(recovery)
+    finally:
+        lock.rmdir()
+
+
 def install():
     installation, link = paths()
     if link.exists() or link.is_symlink():
@@ -178,21 +213,7 @@ def install():
         payload = staging / installation.relative_to(installation.anchor)
         if version(payload / "bin/git") != tuple(map(int, target.split("."))):
             raise InstallerError("The staged Git binary did not report the expected version")
-        backup = temporary / "previous"
-        if installation.exists():
-            installation.rename(backup)
-        try:
-            payload.rename(installation)
-            helper = capture([str(installation / "bin/git"), "--exec-path"])
-            if helper.returncode or not (Path(helper.stdout.strip()) / "git-remote-https").is_file():
-                raise InstallerError("The installed Git HTTPS helper is missing")
-            publish_link(installation / "bin/git", link)
-        except BaseException:
-            if installation.exists():
-                shutil.rmtree(installation)
-            if backup.exists():
-                backup.rename(installation)
-            raise
+        activate_git(payload, installation, link)
     return state()
 
 

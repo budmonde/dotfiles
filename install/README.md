@@ -180,7 +180,8 @@ A custom installer must:
 - verify the installed result before returning success;
 - treat an unowned installation as `unsupported` or `blocked` rather than overwriting it;
 - use standard error for progress and diagnostics;
-- clean staging artifacts and preserve the prior owned installation on failure.
+- reserve staging directories before registering them for cleanup and restrict recursive staging cleanup to those directories under their expected parent;
+- keep the prior managed installation until the replacement is verified at its installed path, and report the retained backup path if rollback fails.
 
 Simple repository commands remain Dotbot `shell` entries.
 

@@ -53,16 +53,16 @@ function Install-FontFamily {
         throw "Expected one matching font asset for $($Font.Repo), found $($assets.Count)"
     }
 
-    $temporary = Join-Path $env:TEMP "dotbot-fonts-$PID-$([Guid]::NewGuid().ToString('N'))"
-    $archive = "$temporary.zip"
+    $temporary = New-DotbotInstallerDirectory -Parent $env:TEMP -Prefix 'dotbot-fonts'
+    $archive = Join-Path $temporary.FullName 'fonts.zip'
+    $extraction = Join-Path $temporary.FullName 'extract'
     try {
-        New-Item -ItemType Directory -Path $temporary | Out-Null
         Invoke-WebRequest -Uri $assets[0].browser_download_url -OutFile $archive
-        Expand-Archive -LiteralPath $archive -DestinationPath $temporary -Force
+        Expand-Archive -LiteralPath $archive -DestinationPath $extraction
         $extension = [System.IO.Path]::GetExtension($Font.Filter)
         $registrySuffix = if ($extension -eq '.otf') { 'OpenType' } else { 'TrueType' }
         foreach ($file in @(
-            Get-ChildItem $temporary -Recurse -Filter "*$extension" |
+            Get-ChildItem -LiteralPath $extraction -Recurse -Filter "*$extension" |
                 Where-Object { $_.Name -like $Font.Filter }
         )) {
             $destination = Join-Path $fontDir $file.Name
@@ -74,8 +74,7 @@ function Install-FontFamily {
             }
         }
     } finally {
-        Remove-Item -LiteralPath $archive -Force -ErrorAction SilentlyContinue
-        Remove-Item -LiteralPath $temporary -Recurse -Force -ErrorAction SilentlyContinue
+        Remove-DotbotInstallerDirectory -Directory $temporary -Parent $env:TEMP
     }
 }
 

@@ -54,61 +54,38 @@ installer_status() {
     fi
 }
 
-install_vim() {
-    local version
+prepare_vim() {
+    local staging="$1" version
     version="$(installer_github_latest_version vim/vim-appimage || true)"
     [[ "$version" == 9.2.* ]] || {
         installer_note 'Could not resolve a Vim 9.2 AppImage release'
         return 1
     }
 
-    local temporary staging backup= filename
-    temporary="$(mktemp -d)"
-    mkdir -p "$(dirname "$install_dir")"
-    staging="$(mktemp -d "${install_dir}.install.XXXXXX")"
-    cleanup_vim() {
-        rm -rf "$temporary"
-        [ ! -d "$staging" ] || rm -rf "$staging"
-        if [ -n "$backup" ] && [ ! -e "$install_dir" ] && [ -e "$backup" ]; then
-            mv "$backup" "$install_dir"
-        fi
-    }
-    trap cleanup_vim RETURN
-
-    filename="Vim-v${version}.glibc2.34-x86_64.AppImage"
-    curl -fsSL "https://github.com/vim/vim-appimage/releases/download/v${version}/${filename}" -o "$temporary/$filename"
-    chmod +x "$temporary/$filename"
-    (cd "$temporary" && "./$filename" --appimage-extract >/dev/null)
-    mv "$temporary/squashfs-root"/* "$staging/"
+    local filename="Vim-v${version}.glibc2.34-x86_64.AppImage"
+    local appimage="$staging/../$filename"
+    curl -fsSL "https://github.com/vim/vim-appimage/releases/download/v${version}/${filename}" -o "$appimage" || return
+    chmod +x "$appimage" || return
+    (cd "$staging/.." && "./$filename" --appimage-extract >/dev/null) || return
+    mv -- "$staging/../squashfs-root"/* "$staging/" || return
     vim_compatible "$staging/AppRun" || {
         installer_note 'Downloaded Vim lacks 9.2 clipboard provider support'
         return 1
     }
+}
 
-    if [ -d "$install_dir" ]; then
-        backup="${install_dir}.previous.$$"
-        mv "$install_dir" "$backup"
-    elif [ -e "$install_dir" ]; then
-        installer_note "Refusing to replace non-directory Vim installation: $install_dir"
-        return 1
-    fi
-    mv "$staging" "$install_dir"
-    staging=
-    mkdir -p "$bin_dir"
-    ln -sfn "$install_dir/AppRun" "$binary"
-    if [ -n "$backup" ]; then
-        rm -rf "$backup"
-        backup=
-    fi
-    trap - RETURN
-    rm -rf "$temporary"
+activate_vim() {
+    local candidate="$1/AppRun"
+    vim_compatible "$candidate" || return
+    mkdir -p -- "$bin_dir" || return
+    ln -sfnT -- "$install_dir/AppRun" "$binary"
 }
 
 installer_apply() {
     local state
     state="$(installer_status)"
     case "$state" in
-        absent|drifted) install_vim; installer_status ;;
+        absent|drifted) installer_replace_directory "$install_dir" prepare_vim activate_vim || return; installer_status ;;
         *) printf '%s\n' "$state" ;;
     esac
 }
@@ -121,7 +98,7 @@ installer_upgrade() {
     local state
     state="$(installer_status)"
     case "$state" in
-        absent|current|drifted) install_vim; installer_status ;;
+        absent|current|drifted) installer_replace_directory "$install_dir" prepare_vim activate_vim || return; installer_status ;;
         *) printf '%s\n' "$state" ;;
     esac
 }

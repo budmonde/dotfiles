@@ -6,6 +6,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
 from pathlib import Path
@@ -121,6 +122,12 @@ class GitInstallerTests(unittest.TestCase):
             self.assertEqual(self.installer.latest_version(), "2.56.0")
 
     def test_failed_post_install_verification_restores_previous_git(self):
+        self.check_git_rollback()
+
+    def test_failed_git_rollback_retains_recovery_directory(self):
+        self.check_git_rollback(block_restore=True)
+
+    def check_git_rollback(self, block_restore=False):
         (self.installation / "bin").mkdir(parents=True)
         (self.installation / "bin/git").write_text("previous installation")
         self.link.parent.mkdir()
@@ -133,18 +140,29 @@ class GitInstallerTests(unittest.TestCase):
                 (payload / "bin").mkdir(parents=True)
                 (payload / "bin/git").write_text("replacement installation")
 
+        rename = Path.rename
+
+        def restore(source, target):
+            if block_restore and source.name == "previous":
+                raise OSError("restoration blocked")
+            return rename(source, target)
+
         with mock.patch.object(self.installer, "latest_version", return_value="2.56.0"), mock.patch.object(
             self.installer.shutil, "which", return_value="/usr/bin/tool"
         ), mock.patch.object(self.installer, "run", side_effect=stage), mock.patch.object(
             self.installer, "version", return_value=(2, 56, 0)
         ), mock.patch.object(self.installer, "curl_build_flags", return_value=[]), mock.patch.object(
             self.installer, "capture", return_value=subprocess.CompletedProcess([], 1, stdout="")
-        ):
-            with self.assertRaisesRegex(CORE.InstallerError, "HTTPS helper"):
+        ), mock.patch.object(Path, "rename", restore):
+            expected = "Recovery files" if block_restore else "HTTPS helper"
+            with self.assertRaisesRegex(CORE.InstallerError, expected):
                 self.installer.install()
-        self.assertEqual(self.link.read_text(), "previous installation")
-        self.assertEqual(list(self.installation.parent.iterdir()), [self.installation])
-
+        if block_restore:
+            [saved_git] = self.installation.parent.glob(".git-recovery-*/previous/bin/git")
+            self.assertEqual(saved_git.read_text(), "previous installation")
+        else:
+            self.assertEqual(self.link.read_text(), "previous installation")
+            self.assertEqual(list(self.installation.parent.iterdir()), [self.installation])
 
     def test_rate_limited_api_falls_back_to_stable_git_refs(self):
         refs = subprocess.CompletedProcess([], 0, stdout=(
@@ -212,6 +230,211 @@ class GitInstallerTests(unittest.TestCase):
             self.assertEqual(self.installer.state(), "drifted")
 
 
+@unittest.skipUnless(sys.platform.startswith("linux"), "GitHub CLI release installer requires Linux")
+class ReleaseReplacementTests(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name)
+        self.bin = self.root / "commands"
+        self.bin.mkdir()
+        self.data = self.root / "data"
+        self.data.mkdir()
+        self.live = self.data / "gh-install"
+        self.link = self.root / ".local/bin/gh"
+        self.link.parent.mkdir(parents=True)
+        self.env = {
+            **os.environ,
+            "PATH": os.pathsep.join((str(self.bin), os.environ["PATH"])),
+            "HOME": str(self.root),
+            "XDG_DATA_HOME": str(self.data),
+            "DOTBOT_INSTALL_REPO_ROOT": str(REPO_ROOT),
+            "RELEASE_ARCHIVE": str(self.root / "new.tar.gz"),
+        }
+        self.command("curl", r"""
+collision="$XDG_DATA_HOME/gh-install.previous.$INSTALLER_PID"
+mkdir -p "$collision"
+printf 'unrelated\n' > "$collision/keep"
+cp "$RELEASE_ARCHIVE" "${!#}"
+""")
+        self.command("mv", f"""
+if [[ ${{FAIL_RESTORE:-}} == 1 && "$2" == */previous ]]; then
+    exit 1
+fi
+exec '{shutil.which("mv")}' "$@"
+""")
+
+    def command(self, name, content):
+        path = self.bin / name
+        path.write_text("#!/usr/bin/env bash\nset -eu\n" + content)
+        path.chmod(0o755)
+
+    def install(self, old=True, fail_at_live=False, fail_restore=False):
+        if old:
+            (self.live / "bin").mkdir(parents=True)
+            binary = self.live / "bin/gh"
+            binary.write_text("#!/bin/sh\nprintf 'gh version 1.0.0\\n'\n")
+            binary.chmod(0o755)
+            self.link.symlink_to(binary)
+        payload = br"""#!/bin/sh
+case "$0" in
+  */gh-install/bin/gh) [ "${FAIL_AT_LIVE:-}" != 1 ] || exit 1 ;;
+esac
+printf 'gh version 2.0.0\n'
+"""
+        with tarfile.open(self.env["RELEASE_ARCHIVE"], "w:gz") as archive:
+            entry = tarfile.TarInfo("gh_2.0.0/bin/gh")
+            entry.size = len(payload)
+            entry.mode = 0o755
+            archive.addfile(entry, io.BytesIO(payload))
+        result = subprocess.run(
+            ["bash", "-c", 'export INSTALLER_PID=$$; exec bash "$@"', "bash",
+             str(REPO_ROOT / "install/resources/gh.sh"), "upgrade", "2.0.0"],
+            env={**self.env, "FAIL_AT_LIVE": str(int(fail_at_live)),
+                 "FAIL_RESTORE": str(int(fail_restore))},
+            capture_output=True, text=True, timeout=20,
+        )
+        [unrelated] = self.data.glob("gh-install.previous.*/keep")
+        self.assertEqual(unrelated.read_text(), "unrelated\n")
+        self.assertFalse((self.data / "gh-install.install.lock").exists())
+        return result
+
+    def test_upgrade_keeps_unrelated_backup_and_commits_verified_version(self):
+        result = self.install()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "current\n")
+        self.assertIn("2.0.0", self.link.read_text())
+        self.assertEqual(list(self.data.glob("gh-install.install.*")), [])
+
+    def test_failed_active_verification_restores_previous_installation(self):
+        result = self.install(fail_at_live=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.stdout, "")
+        self.assertIn("1.0.0", self.link.read_text())
+        self.assertEqual(list(self.data.glob("gh-install.install.*")), [])
+
+    def test_failed_first_install_removes_unusable_replacement(self):
+        result = self.install(old=False, fail_at_live=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(self.live.exists())
+        self.assertFalse(self.link.is_symlink())
+        self.assertEqual(list(self.data.glob("gh-install.install.*")), [])
+
+    def test_failed_restore_reports_and_retains_previous_installation(self):
+        result = self.install(fail_at_live=True, fail_restore=True)
+        self.assertNotEqual(result.returncode, 0)
+        [backup] = self.data.glob("gh-install.install.*/previous/bin/gh")
+        self.assertIn(str(backup.parents[2]), result.stderr)
+        self.assertIn("1.0.0", backup.read_text())
+
+    def test_cleanup_guard_rejects_unsafe_targets(self):
+        owned = self.data / "owned"
+        owned.mkdir()
+        victim = self.root / "unrelated"
+        victim.mkdir()
+        keep = victim / "keep"
+        keep.touch()
+        alias = self.data / "alias"
+        alias.symlink_to(victim)
+        result = subprocess.run(
+            ["bash", "-c", """
+source "$1"
+parent="$2"
+for target in '' / -invalid "$parent/.." "$3" "$4"; do
+    if installer_remove_directory "$target" "$parent"; then exit 1; fi
+done
+installer_remove_directory "$5" "$parent"
+""", "bash", str(REPO_ROOT / "install/lib/lifecycle/bash.sh"),
+             str(self.data), str(victim), str(alias), str(owned)],
+            capture_output=True, text=True, timeout=20,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(keep.exists())
+        self.assertTrue(alias.is_symlink())
+        self.assertFalse(owned.exists())
+
+
+@unittest.skipUnless(sys.platform.startswith("linux"), "PowerShell fzf fixture uses a shell binary")
+class PowerShellFzfReplacementTests(unittest.TestCase):
+    def setUp(self):
+        self.powershell = shutil.which("pwsh")
+        if self.powershell is None:
+            self.skipTest("PowerShell is not available")
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.live = self.root / "fzf/bin/fzf.exe"
+        self.live.parent.mkdir(parents=True)
+        self.live.write_text("#!/bin/sh\necho old-fzf\n")
+        self.live.chmod(0o755)
+        self.new_binary = self.root / "new-fzf"
+        self.new_binary.write_text(r"""#!/bin/sh
+case "$0" in
+  */fzf/bin/fzf.exe) [ "$FAIL_AT_LIVE" != 1 ] || exit 1 ;;
+esac
+echo new-fzf
+""")
+        self.wrapper = self.root / "install-fixture.ps1"
+        self.wrapper.write_text("""
+$ErrorActionPreference = 'Stop'
+function global:Invoke-RestMethod {
+    @{
+        tag_name = 'v2.0.0'
+        assets = @(@{ name = 'fzf-2.0.0-windows_amd64.zip'; browser_download_url = 'fixture' })
+    }
+}
+function global:Invoke-WebRequest {
+    param($Uri, $OutFile)
+    [IO.File]::WriteAllText($OutFile, 'fixture')
+}
+function global:Expand-Archive {
+    param($LiteralPath, $DestinationPath, [switch]$Force)
+    if ($LiteralPath.EndsWith('source.zip')) {
+        $source = Join-Path $DestinationPath 'fzf-2.0.0'
+        foreach ($name in @('plugin', 'shell')) {
+            $null = [IO.Directory]::CreateDirectory((Join-Path $source $name))
+        }
+        [IO.File]::WriteAllText((Join-Path $source 'LICENSE'), 'fixture')
+    } else {
+        $target = Join-Path $DestinationPath 'fzf.exe'
+        Copy-Item -LiteralPath $env:NEW_FZF -Destination $target
+        chmod +x $target
+    }
+}
+$unrelated = New-Item -ItemType Directory -Path (Join-Path $env:XDG_DATA_HOME "fzf.previous.$PID")
+[IO.File]::WriteAllText((Join-Path $unrelated.FullName 'keep'), 'unrelated')
+$installer = Join-Path $env:DOTBOT_INSTALL_REPO_ROOT 'install/resources/fzf/windows.ps1'
+& $installer upgrade 2.0.0
+exit $LASTEXITCODE
+""")
+
+    def install(self, fail_at_live):
+        result = subprocess.run(
+            [self.powershell, "-NoProfile", "-NonInteractive", "-File", str(self.wrapper)],
+            env={**os.environ, "XDG_DATA_HOME": str(self.root),
+                 "XDG_CACHE_HOME": str(self.root / "cache"),
+                 "DOTBOT_INSTALL_REPO_ROOT": str(REPO_ROOT), "NEW_FZF": str(self.new_binary),
+                 "FAIL_AT_LIVE": str(int(fail_at_live))},
+            capture_output=True, text=True, timeout=30,
+        )
+        [unrelated] = self.root.glob("fzf.previous.*/keep")
+        self.assertEqual(unrelated.read_text(), "unrelated")
+        self.assertEqual(list(self.root.glob("fzf.install.*")), [])
+        return result
+
+    def test_successful_activation_commits_new_installation(self):
+        result = self.install(fail_at_live=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), "current")
+        self.assertIn("new-fzf", self.live.read_text())
+
+    def test_failed_activation_restores_previous_installation(self):
+        result = self.install(fail_at_live=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Active fzf binary validation failed", result.stderr)
+        self.assertIn("old-fzf", self.live.read_text())
+
+
 class WindowsEnvironmentBackendTests(unittest.TestCase):
     def run_lifecycle(self, script):
         if os.name != "nt":
@@ -239,7 +462,7 @@ class WindowsEnvironmentBackendTests(unittest.TestCase):
 
     def test_facade_exports_the_stable_windows_lifecycle_api(self):
         lines = self.run_lifecycle(
-            "Get-Command -Module Lifecycle | Sort-Object Name | Select-Object -ExpandProperty Name"
+            "Get-Command -Module PowerShell | Sort-Object Name | Select-Object -ExpandProperty Name"
         )
 
         self.assertEqual(
@@ -251,6 +474,8 @@ class WindowsEnvironmentBackendTests(unittest.TestCase):
                 "Invoke-PowerShellGalleryModule",
                 "Invoke-WindowsEnvironmentVariable",
                 "Invoke-WinGetPackage",
+                "New-DotbotInstallerDirectory",
+                "Remove-DotbotInstallerDirectory",
                 "Restart-DotbotInstallerInPowerShellCore",
                 "Send-WindowsEnvironmentChange",
                 "Set-WindowsEnvironmentVariable",

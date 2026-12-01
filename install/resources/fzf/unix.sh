@@ -17,8 +17,8 @@ installer_status() {
     installer_version_state "$installed" ""
 }
 
-install_fzf() {
-    local version="$1"
+prepare_fzf() {
+    local staging="$1" version="$2"
     if [ -z "$version" ]; then
         version="$(installer_github_latest_version junegunn/fzf || true)"
     fi
@@ -34,37 +34,14 @@ install_fzf() {
         }
     done
 
-    mkdir -p "$data_home"
-    local staging backup=
-    staging="$(mktemp -d "$data_home/fzf.install.XXXXXX")"
-    cleanup_fzf() {
-        [ ! -d "$staging" ] || rm -rf "$staging"
-        if [ -n "$backup" ] && [ ! -e "$install_dir" ] && [ -e "$backup" ]; then
-            mv "$backup" "$install_dir"
-        fi
-    }
-    trap cleanup_fzf RETURN
-
     curl -fsSL "https://github.com/junegunn/fzf/archive/refs/tags/v$version.tar.gz" |
-        tar -xz --strip-components=1 -C "$staging"
-    "$staging/install" --bin >&2
-    "$staging/bin/fzf" --version >&2
+        tar -xz --strip-components=1 -C "$staging" || return
+    "$staging/install" --bin >&2 || return
+    verify_fzf "$staging"
+}
 
-    if [ -e "$install_dir" ] && [ ! -d "$install_dir" ]; then
-        installer_note "Refusing to replace non-directory fzf installation: $install_dir"
-        return 1
-    fi
-    if [ -d "$install_dir" ]; then
-        backup="$data_home/fzf.previous.$$"
-        mv "$install_dir" "$backup"
-    fi
-    mv "$staging" "$install_dir"
-    staging=
-    if [ -n "$backup" ]; then
-        rm -rf "$backup"
-        backup=
-    fi
-    trap - RETURN
+verify_fzf() {
+    "$1/bin/fzf" --version >&2
 }
 
 installer_apply() {
@@ -74,12 +51,12 @@ installer_apply() {
         printf '%s\n' "$state"
         return
     fi
-    install_fzf ''
+    installer_replace_directory "$install_dir" prepare_fzf verify_fzf '' || return
     installer_status
 }
 
 installer_upgrade() {
-    install_fzf "$1"
+    installer_replace_directory "$install_dir" prepare_fzf verify_fzf "$1" || return
     installer_status
 }
 

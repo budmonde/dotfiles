@@ -4,6 +4,91 @@ installer_note() {
     printf '%s\n' "$*" >&2
 }
 
+installer_remove_directory() {
+    local directory="$1" parent="$2"
+    local leaf="${directory##*/}"
+    if [[ "$parent" != /* || "$directory" != "${parent%/}/$leaf" ||
+        -z "$leaf" || "$leaf" = . || "$leaf" = .. || "$leaf" = -* ||
+        "$(cd -- "$parent" && pwd -P)" != "$parent" ]]; then
+        installer_note "Refusing to clean directory outside its installation boundary: $directory"
+        return 1
+    fi
+    if [ -L "$directory" ] || { [ -e "$directory" ] && [ ! -d "$directory" ]; }; then
+        installer_note "Refusing to recursively clean a non-directory: $directory"
+        return 1
+    fi
+    rm -rf -- "$directory"
+}
+
+installer_replace_directory() (
+    local destination="$1" prepare="$2" activate="$3"
+    shift 3
+    local parent work payload previous lock
+    local locked=0 moved_previous=0 placed_new=0 verified=0
+    parent="$(dirname -- "$destination")"
+    mkdir -p -- "$parent" || return
+    parent="$(cd -- "$parent" && pwd -P)" || return
+    destination="${parent%/}/${destination##*/}"
+    work="$(mktemp -d "$destination.install.XXXXXX")" || return
+    payload="$work/payload"
+    previous="$work/previous"
+    lock="$destination.install.lock"
+
+    restore_installation() {
+        if [ "$placed_new" = 1 ]; then
+            [ ! -e "$payload" ] && [ ! -L "$payload" ] || return 1
+            mv -- "$destination" "$payload" || return
+        fi
+        if [ "$moved_previous" = 1 ]; then
+            [ ! -e "$destination" ] && [ ! -L "$destination" ] || return 1
+            mv -- "$previous" "$destination" || return
+        fi
+    }
+
+    finish_replacement() {
+        local result="$1" keep_work=0
+        if [ "$verified" = 0 ] && ! restore_installation; then
+            installer_note "Installation rollback failed. Recovery files are in $work"
+            keep_work=1
+            result=1
+        fi
+        if [ "$locked" = 1 ]; then
+            rmdir -- "$lock" || result=1
+        fi
+        if [ "$keep_work" = 0 ]; then
+            installer_remove_directory "$work" "$parent" || result=1
+        fi
+        exit "$result"
+    }
+    trap 'finish_replacement "$?"' EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+
+    mkdir -- "$payload" || return
+    "$prepare" "$payload" "$@" || return
+    mkdir -- "$lock" || {
+        installer_note "Could not reserve installation lock: $lock"
+        return 1
+    }
+    locked=1
+    if [ -L "$destination" ] || { [ -e "$destination" ] && [ ! -d "$destination" ]; }; then
+        installer_note "Refusing to replace non-directory installation: $destination"
+        return 1
+    fi
+    if [ -d "$destination" ]; then
+        if [ -e "$previous" ] || [ -L "$previous" ]; then
+            installer_note "Installation backup path is occupied: $previous"
+            return 1
+        fi
+        mv -- "$destination" "$previous" || return
+        moved_previous=1
+    fi
+    mv -- "$payload" "$destination" || return
+    placed_new=1
+    "$activate" "$destination" || return
+    verified=1
+)
+
 installer_github_latest_version() {
     local repository="$1"
     command -v curl >/dev/null 2>&1 || return 1

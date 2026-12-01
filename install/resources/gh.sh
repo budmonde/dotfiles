@@ -32,8 +32,8 @@ installer_status() {
     installer_version_state "$installed" ""
 }
 
-install_gh() {
-    local version="$1"
+prepare_gh() {
+    local staging="$1" version="$2"
     local arch
     arch="$(gh_target)" || {
         installer_note 'GitHub CLI installer supports Linux x64 and arm64 only'
@@ -48,49 +48,24 @@ install_gh() {
     }
     version="${version#v}"
 
-    mkdir -p "$(dirname "$install_dir")"
-    local temporary staging backup=
-    temporary="$(mktemp -d)"
-    staging="$(mktemp -d "${install_dir}.install.XXXXXX")"
-    cleanup_gh() {
-        rm -rf "$temporary"
-        [ ! -d "$staging" ] || rm -rf "$staging"
-        if [ -n "$backup" ] && [ ! -e "$install_dir" ] && [ -e "$backup" ]; then
-            mv "$backup" "$install_dir"
-        fi
-    }
-    trap cleanup_gh RETURN
-
+    local archive="$staging/../release.tar.gz"
     local filename="gh_${version}_linux_${arch}.tar.gz"
-    curl -fsSL "https://github.com/cli/cli/releases/download/v${version}/${filename}" -o "$temporary/$filename"
-    tar -xzf "$temporary/$filename" -C "$temporary"
-    mv "$temporary"/gh_*/* "$staging/"
+    curl -fsSL "https://github.com/cli/cli/releases/download/v${version}/${filename}" -o "$archive" || return
+    tar -xzf "$archive" --strip-components=1 -C "$staging" || return
     "$staging/bin/gh" --version >&2
+}
 
-    if [ -d "$install_dir" ]; then
-        backup="${install_dir}.previous.$$"
-        mv "$install_dir" "$backup"
-    elif [ -e "$install_dir" ]; then
-        installer_note "Refusing to replace non-directory GitHub CLI installation: $install_dir"
-        return 1
-    fi
-    mv "$staging" "$install_dir"
-    staging=
-    mkdir -p "$bin_dir"
-    ln -sfn "$binary" "$bin_dir/gh"
-    if [ -n "$backup" ]; then
-        rm -rf "$backup"
-        backup=
-    fi
-    trap - RETURN
-    rm -rf "$temporary"
+activate_gh() {
+    "$1/bin/gh" --version >&2 || return
+    mkdir -p -- "$bin_dir" || return
+    ln -sfnT -- "$binary" "$bin_dir/gh"
 }
 
 installer_apply() {
     local state
     state="$(installer_status)"
     case "$state" in
-        absent) install_gh ''; installer_status ;;
+        absent) installer_replace_directory "$install_dir" prepare_gh activate_gh '' || return; installer_status ;;
         *) printf '%s\n' "$state" ;;
     esac
 }
@@ -100,7 +75,7 @@ installer_upgrade() {
         printf 'unsupported\n'
         return
     fi
-    install_gh "$1"
+    installer_replace_directory "$install_dir" prepare_gh activate_gh "$1" || return
     installer_status
 }
 

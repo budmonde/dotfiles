@@ -40,7 +40,7 @@ installer_status() {
     fi
 }
 
-install_rclone() {
+install_rclone() (
     local version="$1"
     local os arch
     read -r os arch < <(rclone_target) || {
@@ -64,8 +64,10 @@ install_rclone() {
     version="${version#v}"
 
     local temporary filename
-    temporary="$(mktemp -d)" || return
-    trap 'rm -rf "$temporary"' RETURN
+    local temporary_parent
+    temporary_parent="$(cd -- "${TMPDIR:-/tmp}" && pwd -P)" || return
+    temporary="$(mktemp -d "${temporary_parent%/}/dotbot-rclone.XXXXXX")" || return
+    trap 'installer_remove_directory "$temporary" "$temporary_parent" || exit 1' EXIT
     filename="rclone-v${version}-${os}-${arch}.zip"
     curl -fsSL "https://github.com/rclone/rclone/releases/download/v${version}/${filename}" -o "$temporary/rclone.zip" || return
     unzip -q "$temporary/rclone.zip" -d "$temporary" || return
@@ -74,9 +76,7 @@ install_rclone() {
     mv "$temporary"/rclone-*/rclone "$binary.new.$$" || return
     chmod +x "$binary.new.$$" || return
     mv -f "$binary.new.$$" "$binary" || return
-    trap - RETURN
-    rm -rf "$temporary"
-}
+)
 
 installer_apply() {
     local state

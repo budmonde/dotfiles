@@ -32,8 +32,8 @@ installer_status() {
     installer_version_state "$installed" ""
 }
 
-install_nvim() {
-    local version="$1"
+prepare_nvim() {
+    local staging="$1" version="$2"
     local arch
     arch="$(nvim_target)" || {
         installer_note 'Neovim release installer supports Linux x64 and arm64 only'
@@ -45,48 +45,23 @@ install_nvim() {
         url="https://github.com/neovim/neovim/releases/download/v${version#v}/$filename"
     fi
 
-    mkdir -p "$(dirname "$install_dir")"
-    local temporary staging backup=
-    temporary="$(mktemp -d)"
-    staging="$(mktemp -d "${install_dir}.install.XXXXXX")"
-    cleanup_nvim() {
-        rm -rf "$temporary"
-        [ ! -d "$staging" ] || rm -rf "$staging"
-        if [ -n "$backup" ] && [ ! -e "$install_dir" ] && [ -e "$backup" ]; then
-            mv "$backup" "$install_dir"
-        fi
-    }
-    trap cleanup_nvim RETURN
-
-    curl -fsSL "$url" -o "$temporary/$filename"
-    tar -xzf "$temporary/$filename" -C "$temporary"
-    mv "$temporary"/nvim-linux-*/* "$staging/"
+    local archive="$staging/../release.tar.gz"
+    curl -fsSL "$url" -o "$archive" || return
+    tar -xzf "$archive" --strip-components=1 -C "$staging" || return
     "$staging/bin/nvim" --version >&2
+}
 
-    if [ -d "$install_dir" ]; then
-        backup="${install_dir}.previous.$$"
-        mv "$install_dir" "$backup"
-    elif [ -e "$install_dir" ]; then
-        installer_note "Refusing to replace non-directory Neovim installation: $install_dir"
-        return 1
-    fi
-    mv "$staging" "$install_dir"
-    staging=
-    mkdir -p "$bin_dir"
-    ln -sfn "$binary" "$bin_dir/nvim"
-    if [ -n "$backup" ]; then
-        rm -rf "$backup"
-        backup=
-    fi
-    trap - RETURN
-    rm -rf "$temporary"
+activate_nvim() {
+    "$1/bin/nvim" --version >&2 || return
+    mkdir -p -- "$bin_dir" || return
+    ln -sfnT -- "$binary" "$bin_dir/nvim"
 }
 
 installer_apply() {
     local state
     state="$(installer_status)"
     case "$state" in
-        absent) install_nvim ''; installer_status ;;
+        absent) installer_replace_directory "$install_dir" prepare_nvim activate_nvim '' || return; installer_status ;;
         *) printf '%s\n' "$state" ;;
     esac
 }
@@ -96,7 +71,7 @@ installer_upgrade() {
         printf 'unsupported\n'
         return
     fi
-    install_nvim "$1"
+    installer_replace_directory "$install_dir" prepare_nvim activate_nvim "$1" || return
     installer_status
 }
 
