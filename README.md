@@ -53,7 +53,8 @@ Use `--machine_name workstation` in place of `--yes` to name a new machine.
 ## Keyring
 
 Run the common installer and tester with `--recipe keyring` in the session that will run credential-dependent commands.
-The installer checks that the session can write, read, and delete a disposable credential.
+Installation writes, reads, and deletes a disposable credential.
+The Linux test checks the unlocked Secret Service and its client without accessing credentials.
 
 Windows and macOS use their built-in stores.
 On Linux, the recipe reuses an available Secret Service or installs GNOME Keyring and its client tools on APT-based hosts.

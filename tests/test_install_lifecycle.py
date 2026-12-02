@@ -1415,12 +1415,36 @@ class KeyringTests(unittest.TestCase):
 
     def test_status_is_read_only_and_apply_requires_a_round_trip(self):
         with mock.patch.object(KEYRING_INSTALLER, "ready", return_value=True), mock.patch.object(
+            KEYRING_INSTALLER, "linux_keyring_client_ready", return_value=True
+        ), mock.patch.object(
             KEYRING_INSTALLER, "check_write", side_effect=[False, True]
         ) as check, mock.patch.object(KEYRING_INSTALLER, "diagnostic"):
             self.assertEqual(KEYRING_INSTALLER.keyring("status", ""), "current")
             check.assert_not_called()
             self.assertEqual(KEYRING_INSTALLER.keyring("apply", ""), "blocked")
             self.assertEqual(KEYRING_INSTALLER.keyring("apply", ""), "current")
+
+    def test_linux_status_requires_a_working_client_without_writing_a_credential(self):
+        usage = "usage: secret-tool store\n       secret-tool lookup\n       secret-tool clear"
+        for executable, client_result, expected in (
+            (None, None, "blocked"),
+            ("secret-tool", subprocess.CompletedProcess([], 127, "", "missing library"), "blocked"),
+            ("secret-tool", subprocess.CompletedProcess([], 2, "", "invalid option"), "blocked"),
+            ("secret-tool", subprocess.CompletedProcess([], 2, "", usage), "current"),
+        ):
+            with self.subTest(executable=executable, client_result=client_result), mock.patch.object(
+                KEYRING_INSTALLER.sys, "platform", "linux"
+            ), mock.patch.object(KEYRING, "linux_keyring_locked", return_value=False), mock.patch.object(
+                KEYRING, "linux_keyring_command", return_value=(executable, {})
+            ), mock.patch.object(KEYRING, "_run", return_value=client_result) as run, mock.patch.object(
+                KEYRING_INSTALLER, "check_write"
+            ) as write, mock.patch.object(KEYRING, "diagnostic"):
+                self.assertEqual(KEYRING_INSTALLER.keyring("status", ""), expected)
+                write.assert_not_called()
+                if executable:
+                    run.assert_called_once_with([executable, "--help"], env={})
+                else:
+                    run.assert_not_called()
 
     def test_linux_round_trip_removes_the_probe_even_if_readback_fails(self):
         with mock.patch.object(

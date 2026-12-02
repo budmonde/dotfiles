@@ -94,6 +94,22 @@ def _run(arguments, **options):
         return None
 
 
+def linux_keyring_client_ready():
+    executable, environment = linux_keyring_command("secret-tool")
+    if not executable:
+        diagnostic("The Secret Service check needs secret-tool from the keyring provider.")
+        return False
+    # libsecret prints usage and returns 2 for --help without opening the keyring.
+    result = _run([executable, "--help"], env=environment)
+    if result is None or result.returncode not in (0, 2) or not all(
+        "secret-tool " + action in result.stdout + result.stderr
+        for action in ("store", "lookup", "clear")
+    ):
+        diagnostic("The Secret Service client secret-tool could not run. Check the keyring provider and its libraries.")
+        return False
+    return True
+
+
 def _linux_round_trip(target, value):
     executable, environment = linux_keyring_command("secret-tool")
     if not executable:
