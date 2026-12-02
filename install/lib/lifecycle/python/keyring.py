@@ -10,14 +10,20 @@ from pathlib import Path
 from .core import diagnostic
 
 
-def ubuntu_noble_amd64():
-    if platform.machine() != "x86_64":
-        return False
+def ubuntu_noble_archive():
+    archive = {
+        "x86_64": "https://archive.ubuntu.com/ubuntu",
+        "aarch64": "https://ports.ubuntu.com/ubuntu-ports",
+    }.get(platform.machine())
+    if archive is None:
+        return None
     try:
         release = Path("/etc/os-release").read_text(encoding="utf-8").splitlines()
     except OSError:
-        return False
-    return "ID=ubuntu" in release and "VERSION_CODENAME=noble" in release
+        return None
+    if "ID=ubuntu" in release and "VERSION_CODENAME=noble" in release:
+        return archive
+    return None
 
 
 def linux_keyring_prefix():
@@ -27,7 +33,7 @@ def linux_keyring_prefix():
 
 def linux_keyring_command(name):
     environment = os.environ.copy()
-    if ubuntu_noble_amd64():
+    if ubuntu_noble_archive():
         prefix = linux_keyring_prefix()
         executable = prefix / "usr/bin" / name
         if executable.is_file() and os.access(executable, os.X_OK):

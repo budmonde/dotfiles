@@ -49,7 +49,7 @@ The installer checks that the session can write, read, and delete a disposable c
 
 Windows and macOS use their built-in stores.
 On Linux, the recipe reuses an available Secret Service or installs GNOME Keyring and its client tools on APT-based hosts.
-Without noninteractive sudo, Ubuntu 24.04 amd64 uses signed Ubuntu packages installed in the user’s XDG data directory and the system D-Bus tools.
+Without noninteractive sudo, Ubuntu 24.04 on amd64 or arm64 uses signed Ubuntu packages installed in the user’s XDG data directory and the system D-Bus tools.
 
 If the recipe stops at the unlock check on headless Linux, run `python3 install/keyring-session.py` from the common checkout and enter the keyring passphrase.
 Repeat the keyring install and test in the shell it opens, then continue setup there.

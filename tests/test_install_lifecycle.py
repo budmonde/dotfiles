@@ -1372,6 +1372,38 @@ class GithubSshKeyInstallerTests(unittest.TestCase):
 
 
 class KeyringTests(unittest.TestCase):
+    def test_userspace_archive_matches_the_host_architecture_and_release(self):
+        for machine, archive in (
+            ("x86_64", "https://archive.ubuntu.com/ubuntu"),
+            ("aarch64", "https://ports.ubuntu.com/ubuntu-ports"),
+            ("riscv64", None),
+        ):
+            with self.subTest(machine=machine), mock.patch.object(
+                KEYRING.platform, "machine", return_value=machine
+            ), mock.patch.object(Path, "read_text", return_value="ID=ubuntu\nVERSION_CODENAME=noble\n"):
+                self.assertEqual(KEYRING.ubuntu_noble_archive(), archive)
+        with mock.patch.object(KEYRING.platform, "machine", return_value="aarch64"):
+            for release in ("ID=debian\nVERSION_CODENAME=noble\n", "ID=ubuntu\nVERSION_CODENAME=jammy\n"):
+                with self.subTest(release=release), mock.patch.object(Path, "read_text", return_value=release):
+                    self.assertIsNone(KEYRING.ubuntu_noble_archive())
+
+    def test_arm64_uses_the_provisioned_client_and_libraries(self):
+        with tempfile.TemporaryDirectory() as directory:
+            prefix = Path(directory)
+            client = prefix / "usr/bin/secret-tool"
+            client.parent.mkdir(parents=True)
+            client.touch(mode=0o755)
+            libraries = prefix / "usr/lib/aarch64-linux-gnu"
+            libraries.mkdir(parents=True)
+            with mock.patch.object(KEYRING.platform, "machine", return_value="aarch64"), mock.patch.object(
+                Path, "read_text", return_value="ID=ubuntu\nVERSION_CODENAME=noble\n"
+            ), mock.patch.object(KEYRING, "linux_keyring_prefix", return_value=prefix), mock.patch.dict(
+                os.environ, {"LD_LIBRARY_PATH": "/existing"}
+            ):
+                executable, environment = KEYRING.linux_keyring_command("secret-tool")
+            self.assertEqual(executable, str(client))
+            self.assertEqual(environment["LD_LIBRARY_PATH"], str(libraries) + os.pathsep + "/existing")
+
     def test_provider_checks_linux_before_probing_for_tools(self):
         provider = load_installer("keyring_provider", "keyring-provider.unix.py")
         with mock.patch.object(provider.sys, "platform", "win32"), mock.patch.object(

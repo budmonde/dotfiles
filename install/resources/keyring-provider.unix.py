@@ -13,7 +13,7 @@ sys.path.insert(0, str(repo_root / "install/lib"))
 
 from lifecycle.python.core import InstallerError, diagnostic, main
 from lifecycle.python.keyring import (
-    ubuntu_noble_amd64,
+    ubuntu_noble_archive,
     linux_keyring_command,
     linux_keyring_prefix,
     linux_keyring_locked,
@@ -68,15 +68,16 @@ def _install_userspace_tools():
     import pwd
 
     signing_key = Path("/usr/share/keyrings/ubuntu-archive-keyring.gpg")
+    archive = ubuntu_noble_archive()
     if not (
-        ubuntu_noble_amd64()
+        archive
         and signing_key.is_file()
         and all(shutil.which(name) for name in (
             "apt-get", "dpkg-deb", "dbus-send", "dbus-run-session"
         ))
     ):
         diagnostic(
-            "Userspace provisioning requires Ubuntu 24.04 amd64 with its archive keyring, "
+            "Userspace provisioning requires Ubuntu 24.04 amd64 or arm64 with its archive keyring, "
             "APT, dpkg-deb, and the D-Bus tools."
         )
         return False
@@ -93,8 +94,8 @@ def _install_userspace_tools():
         sources = work / "sources.list"
         sources.write_text(
             "".join(
-                "deb [signed-by={}] https://archive.ubuntu.com/ubuntu {} main universe\n".format(
-                    signing_key, suite
+                "deb [signed-by={}] {} {} main universe\n".format(
+                    signing_key, archive, suite
                 )
                 for suite in ("noble", "noble-updates", "noble-security")
             ),
