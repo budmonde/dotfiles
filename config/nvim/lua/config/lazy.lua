@@ -522,11 +522,9 @@ local keybinding_plugins = {
     ---------------------------------------------------------------------------
     {
         "folke/persistence.nvim",
-        lazy = false,
-        cond = function()
-            -- Check for both boolean true and number 1 (VimScript compatibility)
-            return vim.g.enable_session == true or vim.g.enable_session == 1
-        end,
+        -- Keep session support installed and pinned even when session mode is off.
+        -- Only load it at startup when session mode is enabled.
+        lazy = not (vim.g.enable_session == true or vim.g.enable_session == 1),
         config = function()
             local persistence = require("persistence")
             persistence.setup({
