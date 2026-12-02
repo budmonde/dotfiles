@@ -171,14 +171,32 @@ installer_apt_state() {
     printf 'current\n'
 }
 
+installer_apt_sudo() (
+    local diagnostics
+    if ! diagnostics="$(mktemp "${TMPDIR:-/tmp}/dotfiles-apt.XXXXXX" 2>/dev/null)"; then
+        sudo -n apt-get "$@" >&2
+        return
+    fi
+    trap 'rm -f -- "$diagnostics"' EXIT
+
+    # Keep the sudo status if execution or diagnostic forwarding fails.
+    set +e
+    LC_ALL=C sudo -n apt-get "$@" 2>&1 | tee -- "$diagnostics" >&2
+    local result="${PIPESTATUS[0]}"
+    if [ "$result" -ne 0 ] && grep -Eq '^sudo: a (password|terminal) is required' "$diagnostics"; then
+        installer_note "APT requires noninteractive sudo. Run 'sudo -v' in your terminal, then rerun the installer from that terminal."
+    fi
+    return "$result"
+)
+
 installer_apt_update() {
     local state_root="${XDG_STATE_HOME:-$HOME/.local/state}/dotbot-install/apt"
     local stamp="$state_root/updated"
     if [ -f "$stamp" ] && find "$stamp" -mmin -60 -print -quit 2>/dev/null | grep -q .; then
         return
     fi
-    mkdir -p "$state_root"
-    sudo -n apt-get update >&2
+    mkdir -p "$state_root" || return
+    installer_apt_sudo update || return
     : > "$stamp"
 }
 
@@ -186,7 +204,7 @@ installer_apt_mutate() {
     local package="$1"
     local requested_version="$2"
     local only_upgrade="$3"
-    installer_apt_update
+    installer_apt_update || return
 
     local specification="$package"
     if [ -n "$requested_version" ]; then
@@ -196,7 +214,7 @@ installer_apt_mutate() {
     if [ "$only_upgrade" = 1 ] && [ -z "$requested_version" ]; then
         arguments+=(--only-upgrade)
     fi
-    sudo -n apt-get "${arguments[@]}" "$specification" >&2
+    installer_apt_sudo "${arguments[@]}" "$specification"
 }
 
 installer_apt_package() {
@@ -214,7 +232,7 @@ installer_apt_package() {
         case "$state" in
             current|update-available|unsupported) printf '%s\n' "$state" ;;
             absent|drifted)
-                installer_apt_mutate "$package" "$requested_version" 0
+                installer_apt_mutate "$package" "$requested_version" 0 || return
                 installer_apt_state "$package" "$requested_version"
                 ;;
             *) printf '%s\n' "$state" ;;
@@ -229,7 +247,7 @@ installer_apt_package() {
             printf 'unsupported\n'
             return
         fi
-        installer_apt_mutate "$package" "$requested_version" "$([ "$state" = absent ] && printf 0 || printf 1)"
+        installer_apt_mutate "$package" "$requested_version" "$([ "$state" = absent ] && printf 0 || printf 1)" || return
         installer_apt_state "$package" "$requested_version"
     }
 

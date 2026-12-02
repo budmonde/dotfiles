@@ -102,6 +102,8 @@ The child process receives:
 
 Use a generic resource command when an existing backend owns all required behavior.
 
+If an APT operation reports that sudo needs authentication, run `sudo -v` in your terminal and rerun the installer from that terminal.
+
 An APT resource receives its package name from the recipe:
 
 ```bash
