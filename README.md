@@ -24,6 +24,14 @@ curl -fsSL https://raw.githubusercontent.com/budmonde/dotfiles/main/bootstrap/in
 
 To pass options, replace the final `bash` with `bash -s -- --yes` or `bash -s -- --machine_name workstation`.
 
+On a non-APT Unix host, see the [Unix base prerequisites](install/README.md#unix-base-prerequisites) before installing the base recipe.
+After base installation, run `./test.sh --recipe base --check zsh` to verify Zsh is eligible as a login shell.
+To select it, run the following command in your terminal, complete any authentication, and start a new login session.
+
+```sh
+chsh -s "$(command -v zsh)"
+```
+
 ### Windows
 
 If you need a local account and your Windows setup supports `OOBE\BYPASSNRO`, press `Shift + F10` during initial setup and run that command.

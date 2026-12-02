@@ -26,6 +26,11 @@ checks:
     paths: [zsh]
     commands:
       version: [zsh --version, zsh]
+      login-shell-eligible:
+        - >-
+          zsh_path=$(command -v zsh) &&
+          grep -Fx -- "$zsh_path" /etc/shells
+        - '^/'
       configuration: ["zsh -ic 'print -r -- \"$KEYTIMEOUT\"'", '(?m)^1$']
       history: ["zsh -ic 'test \"$HISTFILE\" = \"$XDG_STATE_HOME/zsh/history\" && test -d \"${HISTFILE:h}\" && print -r -- ready'", '(?m)^ready$']
 

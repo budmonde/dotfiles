@@ -185,6 +185,11 @@ A custom installer must:
 
 Simple repository commands remain Dotbot `shell` entries.
 
+## Unix base prerequisites
+
+The base recipe installs Zsh on APT-based hosts.
+On other Unix hosts, install Zsh with the host package manager if it is unavailable.
+
 ## Recipe selection
 
 Every recipe has a directory named by its two-digit order and tag, such as `recipes/20-node/`.

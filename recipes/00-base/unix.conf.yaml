@@ -24,6 +24,7 @@
     - [install/resources/git.unix.py, Installing Git with filesystem monitor configuration support]
     - [install/resources/uv.sh, Installing uv]
     - [install/resources/shellver/unix.sh, Installing Shellver]
+    - [[install/resources/apt-package.sh, zsh], Installing Zsh]
     - [install/resources/fzf/unix.sh, Installing fzf]
     - [install/resources/tmux-plugins.sh, Installing tmux plugins]
     - [install/resources/rg.sh, Installing ripgrep]
