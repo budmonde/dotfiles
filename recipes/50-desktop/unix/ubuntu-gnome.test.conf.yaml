@@ -5,3 +5,6 @@ checks:
     paths: [gnome-terminal, gsettings]
     commands:
       terminal-settings: [gsettings get org.gnome.Terminal.ProfilesList default]
+  ubuntu-fonts:
+    commands:
+      families: [python3 install/resources/fonts.unix.py status, '(?m)^current$']

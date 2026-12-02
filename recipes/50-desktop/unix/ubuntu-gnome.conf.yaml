@@ -1,2 +1,4 @@
 - install:
     - [[install/resources/apt-package.sh, gnome-terminal], Installing GNOME Terminal]
+    - [[install/resources/apt-package.sh, fontconfig], Installing Fontconfig]
+    - [install/resources/fonts.unix.py, Installing Cascadia Code NF and Libertinus fonts]
