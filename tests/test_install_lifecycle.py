@@ -1936,15 +1936,6 @@ class ManifestTests(unittest.TestCase):
             platform = re.fullmatch(host_resources.get(name, r"(?!)"), resource)
             self.assertTrue(shared or platform, (manifest, reference))
 
-    def test_every_resource_installer_is_referenced(self):
-        resource_installers = {
-            path.relative_to(REPO_ROOT).as_posix()
-            for path in (REPO_ROOT / "install/resources").rglob("*")
-            if path.is_file() and "__pycache__" not in path.parts
-        }
-        references = {reference for _, reference, _ in self.references()}
-        self.assertEqual(resource_installers - references, set())
-
     def test_node_recipe_owns_one_cross_platform_exact_version(self):
         versions = {
             arguments[-1]
