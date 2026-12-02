@@ -4,3 +4,8 @@ checks:
   latex:
     commands:
       version: [latex --version]
+      managed-latex:
+        - >-
+          selected="$(type -P latex)" && test -n "$TEXLIVE_DIR" &&
+          test "${selected%/*/*}" = "${TEXLIVE_DIR%/}/bin" ||
+          { printf 'Expected latex in TEXLIVE_DIR/bin/<platform>, got %s\n' "$selected" >&2; exit 1; }
