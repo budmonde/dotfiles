@@ -1,6 +1,19 @@
 schema_version: 3
 
 checks:
+  go:
+    commands:
+      workspace:
+        - >-
+          actual="$(go env GOPATH)" &&
+          test -n "$XDG_DATA_HOME" && test "$actual" = "$XDG_DATA_HOME/go" ||
+          { printf 'Expected GOPATH under XDG_DATA_HOME, got %s\n' "$actual" >&2; exit 1; }
+      module-cache:
+        - >-
+          actual="$(go env GOMODCACHE)" &&
+          test -n "$XDG_CACHE_HOME" && test "$actual" = "$XDG_CACHE_HOME/go/mod" ||
+          { printf 'Expected GOMODCACHE under XDG_CACHE_HOME, got %s\n' "$actual" >&2; exit 1; }
+
   cmake:
     commands:
       version: [cmake --version]
