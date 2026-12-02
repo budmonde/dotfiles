@@ -8,8 +8,10 @@
 # 40-research
 # 41-iqa
 
-# Windows only
+# Windows and native Ubuntu GNOME desktop sessions
 # 50-desktop
+
+# Windows only
 # 51-collab
 # 52-creative
 # 65-gamedev

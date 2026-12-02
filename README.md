@@ -78,6 +78,12 @@ Use `~/.shellenv_local_after` or `~/.profile_local_after.ps1` to use that enviro
 On Unix, migrate `~/.shellenv_local_early` to `~/.shellenv_local_before` and `~/.shellenv_local` to `~/.shellenv_local_after`.
 On Windows, rename an existing `~/.profile_local.ps1` to `~/.profile_local_after.ps1` to keep it running at the same point in startup.
 
+## Ubuntu GNOME desktop
+
+From a terminal in a native Ubuntu GNOME graphical session, run `./install.sh --recipe desktop` to set up GNOME Terminal.
+Enable `50-desktop` in `.install-recipes` to include it in future runs.
+Verify the setup in the same session with `./test.sh --recipe desktop`.
+
 ## Machine-local Git and SSH settings
 
 For machine-specific Git settings, create `config.local` alongside Git’s installed `config` file, at `$XDG_CONFIG_HOME/git/config.local`.

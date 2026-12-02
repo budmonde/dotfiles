@@ -1643,6 +1643,7 @@ class RecipeTests(unittest.TestCase):
                 "30-agentic",
                 "40-research",
                 "41-iqa",
+                "50-desktop",
             ],
         )
 
@@ -1743,6 +1744,9 @@ class RecipeTests(unittest.TestCase):
             recipes = ORCHESTRATE.discover_recipes(REPO_ROOT, platform)
             configs = ORCHESTRATE.test_configs(REPO_ROOT, recipes)
             for recipe in recipes:
+                directory = REPO_ROOT / "recipes" / recipe.name
+                if RECIPE_RESOLVER.resolve_fragments(REPO_ROOT, directory, platform) is None:
+                    continue
                 self.assertTrue(
                     any(config.startswith("recipes/{}/".format(recipe.name)) for config in configs),
                     recipe.name,

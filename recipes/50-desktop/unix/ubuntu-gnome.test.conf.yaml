@@ -1,0 +1,7 @@
+schema_version: 3
+
+checks:
+  gnome-desktop:
+    paths: [gnome-terminal, gsettings]
+    commands:
+      terminal-settings: [gsettings get org.gnome.Terminal.ProfilesList default]

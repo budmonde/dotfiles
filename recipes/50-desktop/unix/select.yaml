@@ -1,0 +1,8 @@
+- probe:
+    ubuntu-gnome: [install/select/host.py, ubuntu-gnome-session]
+
+- select:
+    - when: {ubuntu-gnome: "yes"}
+      target: ubuntu-gnome
+    - when: {ubuntu-gnome: "no"}
+      target: null
