@@ -82,6 +82,8 @@ On Windows, rename an existing `~/.profile_local.ps1` to `~/.profile_local_after
 ## Ubuntu GNOME desktop
 
 From a terminal in a native Ubuntu GNOME graphical session, run `./install.sh --recipe desktop` to set up GNOME Terminal.
+Caps Lock sends Escape, and Shift+Caps Lock toggles Caps Lock.
+Press Super+/ to see the configured shortcuts.
 Enable `50-desktop` in `.install-recipes` to include it in future runs.
 Verify the setup in the same session with `./test.sh --recipe desktop`.
 
