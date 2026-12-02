@@ -8,3 +8,6 @@ checks:
   ubuntu-fonts:
     commands:
       families: [python3 install/resources/fonts.unix.py status, '(?m)^current$']
+  ubuntu-terminal:
+    commands:
+      dotfiles-profile: [python3 install/resources/gnome-terminal.unix.py status, '(?m)^current$']
