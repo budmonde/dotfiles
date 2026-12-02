@@ -10,11 +10,12 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
+RELEASE_ARCH = {"x86_64": "amd64", "aarch64": "arm64", "arm64": "arm64"}.get(platform.machine())
 
 
 @unittest.skipUnless(
-    platform.system() == "Linux" and platform.machine() == "x86_64" and shutil.which("unzip"),
-    "The rclone release fixture requires Linux x86_64 and unzip",
+    platform.system() == "Linux" and RELEASE_ARCH and shutil.which("unzip"),
+    "The rclone release fixture requires Linux x86_64 or ARM64 and unzip",
 )
 class RcloneContractTests(unittest.TestCase):
     def test_apply_installs_managed_copy_with_host_binary_on_path(self):
@@ -26,7 +27,8 @@ class RcloneContractTests(unittest.TestCase):
             host.write_text('#!/bin/sh\nprintf "rclone v1.67.0\\n"\n')
             host.chmod(0o755)
             archive = home / "release.zip"
-            release = zipfile.ZipInfo("rclone-v1.70.0-linux-amd64/rclone")
+            release_name = f"rclone-v1.70.0-linux-{RELEASE_ARCH}"
+            release = zipfile.ZipInfo(f"{release_name}/rclone")
             release.create_system = 3
             release.external_attr = 0o100755 << 16
             with zipfile.ZipFile(archive, "w") as output:
@@ -42,7 +44,7 @@ case "$2" in
     https://downloads.rclone.org/version.txt)
         printf 'rclone v1.70.0\\n'
         ;;
-    https://github.com/rclone/rclone/releases/download/v1.70.0/rclone-v1.70.0-linux-amd64.zip)
+    https://github.com/rclone/rclone/releases/download/v1.70.0/"$FIXTURE_RELEASE".zip)
         cp "$RELEASE_ARCHIVE" "$4"
         ;;
     *) exit 1 ;;
@@ -57,6 +59,7 @@ esac
                 "DOTBOT_INSTALL_REPO_ROOT": str(ROOT),
                 "DOWNLOAD_LOG": str(log),
                 "RELEASE_ARCHIVE": str(archive),
+                "FIXTURE_RELEASE": release_name,
                 "TMPDIR": str(home),
             }
             installer = ["bash", str(ROOT / "install/resources/rclone.sh")]
@@ -89,6 +92,7 @@ esac
             installed_binary = managed_bin / "rclone"
             installed_binary.write_text("#!/bin/sh\nexit 1\n")
             self.assertEqual(run(*installer, "status").stdout, "drifted\n")
+            self.assertEqual(run(*check).returncode, 1)
             repaired = run(*installer, "apply")
             self.assertEqual((repaired.returncode, repaired.stdout), (0, "current\n"), repaired.stderr)
             self.assertEqual(run("rclone", "version").stdout, "rclone v1.70.0\n")
