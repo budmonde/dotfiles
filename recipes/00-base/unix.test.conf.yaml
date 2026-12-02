@@ -8,6 +8,10 @@ checks:
       environment-count: ["uv python list --only-installed | grep -c .", '^[1-9][0-9]*\s*$']
       installed-versions: [uv python list --only-installed]
 
+  git:
+    commands:
+      lfs-version: [git lfs version, '^git-lfs/[0-9]+\.[0-9]+\.[0-9]+']
+
   fzf:
     paths:
       fzf-tmux:

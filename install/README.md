@@ -189,6 +189,9 @@ Simple repository commands remain Dotbot `shell` entries.
 
 ## Unix base prerequisites
 
+On non-APT Unix hosts, install Git LFS with the host package manager so the managed Git filters can run.
+Verify it with `./test.sh --recipe base --check git`.
+
 The base recipe installs Zsh on APT-based hosts.
 On other Unix hosts, install Zsh with the host package manager if it is unavailable.
 

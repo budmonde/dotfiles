@@ -22,6 +22,7 @@
 
 - install:
     - [install/resources/git.unix.py, Installing Git with filesystem monitor configuration support]
+    - [[install/resources/apt-package.sh, git-lfs], Installing Git LFS]
     - [install/resources/uv.sh, Installing uv]
     - [install/resources/shellver/unix.sh, Installing Shellver]
     - [[install/resources/apt-package.sh, zsh], Installing Zsh]
