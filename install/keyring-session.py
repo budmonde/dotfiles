@@ -47,7 +47,8 @@ def _start_keyring(arguments):
         del password
         if result.returncode == 0:
             for _ in range(6):
-                if linux_keyring_ready():
+                # The child from --unlock may still be registering Secret Service.
+                if linux_keyring_ready(allow_activation=False):
                     return _shell(arguments)
                 time.sleep(0.2)
         diagnostic("Could not unlock the default Secret Service collection in the new session.")

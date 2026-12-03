@@ -1493,6 +1493,32 @@ class KeyringTests(unittest.TestCase):
                 else:
                     run.assert_not_called()
 
+    def test_nonactivating_keyring_probe_waits_until_secret_service_has_an_owner(self):
+        missing = subprocess.CompletedProcess([], 1, "", "Name has no owner")
+        with mock.patch.dict(os.environ, {"DBUS_SESSION_BUS_ADDRESS": "fixture"}), mock.patch.object(
+            KEYRING.shutil, "which", return_value="dbus-send"
+        ), mock.patch.object(KEYRING, "_run", return_value=missing) as run:
+            self.assertFalse(KEYRING.linux_keyring_ready(allow_activation=False))
+
+        run.assert_called_once()
+        command = run.call_args.args[0]
+        self.assertIn("--dest=org.freedesktop.DBus", command)
+        self.assertIn("org.freedesktop.DBus.GetNameOwner", command)
+        self.assertIn("string:org.freedesktop.secrets", command)
+
+    def test_nonactivating_keyring_probe_queries_the_unique_owner(self):
+        owner = subprocess.CompletedProcess([], 0, "   :1.7\n", "")
+        unlocked = subprocess.CompletedProcess([], 0, "variant boolean false\n", "")
+        with mock.patch.dict(os.environ, {"DBUS_SESSION_BUS_ADDRESS": "fixture"}), mock.patch.object(
+            KEYRING.shutil, "which", return_value="dbus-send"
+        ), mock.patch.object(KEYRING, "_run", side_effect=[owner, unlocked]) as run:
+            self.assertTrue(KEYRING.linux_keyring_ready(allow_activation=False))
+
+        owner_query, locked_query = [call.args[0] for call in run.call_args_list]
+        self.assertIn("org.freedesktop.DBus.GetNameOwner", owner_query)
+        self.assertIn("--dest=:1.7", locked_query)
+        self.assertIn("string:Locked", locked_query)
+
     def test_linux_round_trip_removes_the_probe_even_if_readback_fails(self):
         with mock.patch.object(
             KEYRING, "linux_keyring_command", return_value=("secret-tool", {})

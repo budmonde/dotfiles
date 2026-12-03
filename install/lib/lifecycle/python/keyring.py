@@ -49,16 +49,30 @@ def linux_keyring_command(name):
     return shutil.which(name), environment
 
 
-def linux_keyring_locked():
+def linux_keyring_locked(*, allow_activation=True):
     if not shutil.which("dbus-send") or not os.environ.get("DBUS_SESSION_BUS_ADDRESS"):
         return None
+    dbus_send = ["dbus-send", "--session", "--reply-timeout=2000"]
+    destination = "org.freedesktop.secrets"
+    if not allow_activation:
+        owner = _run([
+            *dbus_send,
+            "--print-reply=literal",
+            "--dest=org.freedesktop.DBus",
+            "/org/freedesktop/DBus",
+            "org.freedesktop.DBus.GetNameOwner",
+            f"string:{destination}",
+        ])
+        if owner is None or owner.returncode != 0:
+            return None
+        destination = owner.stdout.strip()
+        if not destination.startswith(":"):
+            return None
     result = _run(
         [
-            "dbus-send",
-            "--session",
+            *dbus_send,
             "--print-reply",
-            "--reply-timeout=2000",
-            "--dest=org.freedesktop.secrets",
+            f"--dest={destination}",
             "/org/freedesktop/secrets/aliases/default",
             "org.freedesktop.DBus.Properties.Get",
             "string:org.freedesktop.Secret.Collection",
@@ -72,8 +86,8 @@ def linux_keyring_locked():
     return None
 
 
-def linux_keyring_ready():
-    return linux_keyring_locked() is False
+def linux_keyring_ready(*, allow_activation=True):
+    return linux_keyring_locked(allow_activation=allow_activation) is False
 
 
 def _run(arguments, **options):
