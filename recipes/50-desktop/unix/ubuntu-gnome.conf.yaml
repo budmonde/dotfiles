@@ -4,5 +4,4 @@
     - [install/resources/fonts.unix.py, Installing Cascadia Code NF and Libertinus fonts]
     - [install/resources/gnome-terminal.unix.py, Configuring the Dotfiles GNOME Terminal profile]
     - [[install/resources/apt-package.sh, python3-gi], Installing GNOME settings bindings]
-    - [[install/resources/apt-package.sh, zenity], Installing shortcut help dialog]
     - [install/resources/gnome-hotkeys.unix.py, Applying GNOME keyboard shortcuts]

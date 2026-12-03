@@ -1,6 +1,4 @@
 #!/usr/bin/python3
-import shlex
-import shutil
 import sys
 from pathlib import Path
 
@@ -14,8 +12,7 @@ CUSTOM = MEDIA + ".custom-keybinding"
 HELP_PATH = "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/dotfiles-shortcuts/"
 HELP_NAME = "Dotfiles shortcuts"
 CAPS_OPTION = "caps:escape_shifted_capslock"
-TERMINAL = "<Primary><Alt>t"
-HELP = "<Super>slash"
+RETIRED_TERMINAL = "<Primary><Alt>t"
 HIBERNATE = "<Primary><Alt>Pause"
 
 
@@ -52,38 +49,21 @@ def add_accelerator(options, desired):
     return [value for value in options if value] + [desired]
 
 
-def help_command(hibernate):
-    lines = [
-        "Caps Lock: Escape",
-        "Shift+Caps Lock: Toggle Caps Lock",
-        "Ctrl+Alt+T: Open a terminal",
-        "Super+/: Shortcut help",
-    ]
-    if hibernate:
-        lines.append("Ctrl+Alt+Pause: Hibernate")
-    return shlex.join([
-        "zenity", "--info", "--title", HELP_NAME, "--text", "\n".join(lines),
-        "--no-wrap", "--timeout=10",
-    ])
-
-
 def pending_settings(Gio, hibernate):
     inputs = gsettings(Gio, INPUT)
     media = gsettings(Gio, MEDIA)
-    help_binding = gsettings(Gio, CUSTOM, HELP_PATH)
+    legacy_help = gsettings(Gio, CUSTOM, HELP_PATH)
+    retire_help = legacy_help.get_string("name") == HELP_NAME
     custom_paths = media.get_strv("custom-keybindings")
-    managed_shortcuts = {accelerator(TERMINAL), accelerator(HELP)}
-    if hibernate:
-        managed_shortcuts.add(accelerator(HIBERNATE))
+    retained_paths = []
     for path in custom_paths:
-        if path == HELP_PATH:
-            if help_binding.get_string("name") not in ("", HELP_NAME):
-                raise InstallerError("The dotfiles shortcut help slot is already used by another binding.")
+        if path == HELP_PATH and retire_help:
             continue
         custom = gsettings(Gio, CUSTOM, path)
         binding = custom.get_string("binding")
-        if binding and accelerator(binding) in managed_shortcuts:
+        if hibernate and accelerator(binding) == accelerator(HIBERNATE):
             raise InstallerError(f"A custom GNOME shortcut already uses {binding}. Review it before applying dotfiles shortcuts.")
+        retained_paths.append(path)
 
     xkb = inputs.get_strv("xkb-options")
     caps_conflicts = {
@@ -96,21 +76,25 @@ def pending_settings(Gio, hibernate):
         option for option in xkb
         if not option.startswith("caps:") and option not in caps_conflicts
     ]
+    terminal = media.get_strv("terminal")
     entries = [
         (inputs, "xkb-options", xkb, [*clean_xkb, CAPS_OPTION]),
-        (help_binding, "name", help_binding.get_string("name"), HELP_NAME),
-        (help_binding, "command", help_binding.get_string("command"), help_command(hibernate)),
-        (help_binding, "binding", help_binding.get_string("binding"), HELP),
+        (media, "terminal", terminal, [
+            shortcut for shortcut in terminal if accelerator(shortcut) != accelerator(RETIRED_TERMINAL)
+        ]),
+        (media, "custom-keybindings", custom_paths, retained_paths),
     ]
-    actions = [("terminal", TERMINAL)]
     if hibernate:
-        actions.append(("hibernate", HIBERNATE))
-    for name, shortcut in actions:
-        previous = media.get_strv(name)
-        entries.append((media, name, previous, add_accelerator(previous, shortcut)))
-    if HELP_PATH not in custom_paths:
-        entries.append((media, "custom-keybindings", custom_paths, [*custom_paths, HELP_PATH]))
-    return [(settings, key, value) for settings, key, existing, value in entries if existing != value]
+        previous = media.get_strv("hibernate")
+        entries.append((media, "hibernate", previous, add_accelerator(previous, HIBERNATE)))
+    changes = [(settings, key, value) for settings, key, existing, value in entries if existing != value]
+    if retire_help:
+        # Keep the ownership marker until the binding and command have been reset.
+        changes.extend(
+            (legacy_help, key, None) for key in ("binding", "command", "name")
+            if legacy_help.get_user_value(key) is not None
+        )
+    return changes
 
 
 def configure(Gio, GLib, operation, hibernate):
@@ -123,7 +107,12 @@ def configure(Gio, GLib, operation, hibernate):
         if not settings.is_writable(key):
             raise InstallerError(f"GNOME desktop policy prevents changing {key}.")
     for settings, key, value in changes:
-        variant = GLib.Variant("s" if isinstance(value, str) else "as", value)
+        if value is None:
+            settings.reset(key)
+            if settings.get_user_value(key) is not None:
+                raise InstallerError(f"Unable to reset the GNOME setting {key}.")
+            continue
+        variant = GLib.Variant("as", value)
         if not settings.set_value(key, variant):
             raise InstallerError(f"Unable to change the GNOME setting {key}.")
     Gio.Settings.sync()
@@ -133,9 +122,6 @@ def configure(Gio, GLib, operation, hibernate):
 def hotkeys(operation, requested_version):
     if requested_version:
         raise InstallerError("GNOME shortcut settings do not accept a requested version.")
-    if not shutil.which("zenity"):
-        diagnostic("Zenity is required to show shortcut help.")
-        return "blocked"
     try:
         from gi.repository import Gio, GLib
     except ImportError:

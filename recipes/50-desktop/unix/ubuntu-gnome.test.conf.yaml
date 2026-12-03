@@ -13,6 +13,5 @@ checks:
       dotfiles-profile: [python3 install/resources/gnome-terminal.unix.py status, '(?m)^current$']
 
   gnome-hotkeys:
-    paths: [zenity]
     commands:
-      shortcuts: [install/resources/gnome-hotkeys.unix.py status, '^current$']
+      shortcuts: [install/resources/gnome-hotkeys.unix.py status, '(?m)^current$']

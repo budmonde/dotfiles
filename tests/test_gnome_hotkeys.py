@@ -1,5 +1,4 @@
 import importlib.util
-import shlex
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -38,53 +37,81 @@ class GnomeHotkeyTests(unittest.TestCase):
         self.media = settings(Gio, hotkeys.MEDIA)
         self.custom = settings(Gio, hotkeys.CUSTOM, EXISTING)
 
-    def test_replaces_conflicting_caps_options_and_preserves_other_settings(self):
+    def test_removes_retired_bindings_and_preserves_other_settings(self):
         original_options = [
             "grp:caps_toggle", "grp:alt_caps_toggle", "compose:ralt", "caps:super", "grp_led:caps",
         ]
         self.inputs.set_strv("xkb-options", original_options)
-        self.media.set_strv("terminal", ["<Super>Return"])
+        terminal = ["<Super>Return", "<Alt><Control>t", "<Primary><Alt>t"]
+        self.media.set_strv("terminal", terminal)
         self.media.set_strv("hibernate", ["<Super>Pause"])
         self.custom.set_string("binding", "<Super>F6")
         self.custom.set_string("command", "example-app")
-        self.media.set_strv("custom-keybindings", [EXISTING])
+        legacy_help = hotkeys.gsettings(Gio, hotkeys.CUSTOM, hotkeys.HELP_PATH)
+        legacy_help.set_string("name", hotkeys.HELP_NAME)
+        legacy_help.set_string("binding", "<Super>slash")
+        legacy_help.set_string("command", "zenity --info")
+        self.media.set_strv("custom-keybindings", [EXISTING, hotkeys.HELP_PATH])
 
         self.assertEqual(hotkeys.configure(Gio, GLib, "status", False), "drifted")
         self.assertEqual(self.inputs.get_strv("xkb-options"), original_options)
-        self.assertEqual(self.media.get_strv("custom-keybindings"), [EXISTING])
+        self.assertEqual(self.media.get_strv("terminal"), terminal)
+        self.assertEqual(self.media.get_strv("custom-keybindings"), [EXISTING, hotkeys.HELP_PATH])
         self.assertEqual(hotkeys.configure(Gio, GLib, "apply", False), "current")
         self.assertEqual(
             self.inputs.get_strv("xkb-options"),
             ["compose:ralt", "grp_led:caps", "caps:escape_shifted_capslock"],
         )
-        self.assertEqual(self.media.get_strv("terminal"), ["<Super>Return", "<Primary><Alt>t"])
+        self.assertEqual(self.media.get_strv("terminal"), ["<Super>Return"])
         self.assertEqual(self.media.get_strv("hibernate"), ["<Super>Pause"])
-        self.assertEqual(self.media.get_strv("custom-keybindings"), [EXISTING, hotkeys.HELP_PATH])
+        self.assertEqual(self.media.get_strv("custom-keybindings"), [EXISTING])
         self.assertEqual(self.custom.get_string("command"), "example-app")
-        help_binding = hotkeys.gsettings(Gio, hotkeys.CUSTOM, hotkeys.HELP_PATH)
-        self.assertEqual(help_binding.get_string("binding"), "<Super>slash")
-        command = shlex.split(help_binding.get_string("command"))
-        self.assertEqual(command[0], "zenity")
-        self.assertNotIn("Hibernate", " ".join(command))
+        for key in ("name", "binding", "command"):
+            self.assertIsNone(legacy_help.get_user_value(key))
         self.assertEqual(hotkeys.configure(Gio, GLib, "status", False), "current")
         self.assertEqual(hotkeys.configure(Gio, GLib, "apply", False), "current")
-        self.assertEqual(self.media.get_strv("custom-keybindings"), [EXISTING, hotkeys.HELP_PATH])
+        self.assertEqual(self.media.get_strv("custom-keybindings"), [EXISTING])
 
     def test_configures_hibernation_only_when_available(self):
+        self.media.set_strv("terminal", ["<Primary><Alt>t"])
+        self.media.set_strv("custom-keybindings", [])
         self.media.set_strv("hibernate", ["<Super>Pause"])
         self.assertEqual(hotkeys.configure(Gio, GLib, "apply", True), "current")
         self.assertEqual(
             self.media.get_strv("hibernate"), ["<Super>Pause", "<Primary><Alt>Pause"]
         )
-        help_binding = hotkeys.gsettings(Gio, hotkeys.CUSTOM, hotkeys.HELP_PATH)
-        self.assertIn("Ctrl+Alt+Pause: Hibernate", help_binding.get_string("command"))
+        self.assertEqual(self.media.get_strv("terminal"), [])
+        self.assertEqual(self.media.get_strv("custom-keybindings"), [])
 
     def test_custom_shortcut_conflict_leaves_user_settings_untouched(self):
-        self.custom.set_string("binding", "<Alt><Control>t")
+        self.custom.set_string("binding", "<Alt><Control>Pause")
         self.custom.set_string("command", "example-app")
         self.media.set_strv("custom-keybindings", [EXISTING])
         with self.assertRaisesRegex(hotkeys.InstallerError, "already uses"):
-            hotkeys.configure(Gio, GLib, "apply", False)
+            hotkeys.configure(Gio, GLib, "apply", True)
         self.assertEqual(self.media.get_strv("custom-keybindings"), [EXISTING])
         self.assertEqual(self.custom.get_string("command"), "example-app")
         self.assertNotIn(hotkeys.CAPS_OPTION, self.inputs.get_strv("xkb-options"))
+
+    def test_preserves_user_bindings_with_the_retired_accelerators(self):
+        self.custom.set_string("binding", "<Alt><Control>t")
+        help_slot = hotkeys.gsettings(Gio, hotkeys.CUSTOM, hotkeys.HELP_PATH)
+        help_slot.set_string("name", "User shortcut")
+        help_slot.set_string("binding", "<Super>slash")
+        self.media.set_strv("custom-keybindings", [EXISTING, hotkeys.HELP_PATH])
+
+        self.assertEqual(hotkeys.configure(Gio, GLib, "apply", True), "current")
+        self.assertEqual(self.media.get_strv("custom-keybindings"), [EXISTING, hotkeys.HELP_PATH])
+        self.assertEqual(self.custom.get_string("binding"), "<Alt><Control>t")
+        self.assertEqual(help_slot.get_string("binding"), "<Super>slash")
+
+    def test_clears_an_owned_help_entry_that_is_already_detached(self):
+        self.assertEqual(hotkeys.configure(Gio, GLib, "apply", False), "current")
+        legacy_help = hotkeys.gsettings(Gio, hotkeys.CUSTOM, hotkeys.HELP_PATH)
+        legacy_help.set_string("name", hotkeys.HELP_NAME)
+        legacy_help.set_string("command", "zenity --info")
+
+        self.assertEqual(hotkeys.configure(Gio, GLib, "status", False), "drifted")
+        self.assertEqual(hotkeys.configure(Gio, GLib, "apply", False), "current")
+        self.assertIsNone(legacy_help.get_user_value("command"))
+        self.assertIsNone(legacy_help.get_user_value("name"))
