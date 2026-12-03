@@ -6,4 +6,3 @@
     - [[install/resources/winget.ps1, Kitware.CMake], Installing CMake]
     - [[install/resources/winget.ps1, ezwinports.make], Installing Make]
     - [[install/resources/winget.ps1, GoLang.Go], Installing Go]
-    - [[install/resources/winget.ps1, Nvidia.Nsight.Compute], Installing NVIDIA Nsight Compute]

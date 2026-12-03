@@ -27,7 +27,3 @@ checks:
   make:
     commands:
       installed: ["if (((winget list --id ezwinports.make 2>$null) | Out-String) -match 'ezwinports.make') { 'installed' } else { 'missing' }", installed]
-
-  nsight-compute:
-    commands:
-      installed: ["if (((winget list --id Nvidia.Nsight.Compute 2>$null) | Out-String) -match 'Nvidia.Nsight.Compute') { 'installed' } else { 'missing' }", installed]
