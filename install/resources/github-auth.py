@@ -154,6 +154,20 @@ def _publish_auth_metadata(source):
     return True
 
 
+def _report_manual_authorization(arguments):
+    token_variables = [name for name in ("GH_TOKEN", "GITHUB_TOKEN") if name in os.environ]
+    if token_variables:
+        diagnostic(f"Unset {' and '.join(token_variables)} in this terminal before retrying.")
+    command = " ".join(
+        "--clipboard=false" if argument == "--clipboard" else argument
+        for argument in arguments
+    )
+    diagnostic(
+        "Run this command in an interactive terminal, then rerun the GitHub recipe.\n"
+        f"{command}"
+    )
+
+
 def _run_authorization(arguments):
     if not ready():
         return False
@@ -178,9 +192,9 @@ def _run_authorization(arguments):
         for line in process.stdout:
             diagnostic(line.rstrip())
             if "failed to copy one-time code to clipboard" in line.lower():
-                diagnostic("GitHub authorization requires a working clipboard.")
                 process.terminate()
                 process.wait()
+                _report_manual_authorization(arguments)
                 return False
             if DEVICE_URL in line and not browser_opened:
                 try:
@@ -191,9 +205,11 @@ def _run_authorization(arguments):
                     diagnostic("Unable to open the GitHub authorization page.")
                     process.terminate()
                     process.wait()
+                    _report_manual_authorization(arguments)
                     return False
 
         if process.wait() != 0 or not browser_opened:
+            _report_manual_authorization(arguments)
             return False
         return _publish_auth_metadata(config_directory)
 

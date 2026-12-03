@@ -890,25 +890,72 @@ class GithubAuthInstallerTests(unittest.TestCase):
         self.assertIn("GH_CONFIG_DIR", popen.call_args.kwargs["env"])
         self.assertNotIn("GH_TOKEN", popen.call_args.kwargs["env"])
 
-    def test_authorization_fails_promptly_when_the_browser_cannot_open(self):
+    def test_authorization_prints_manual_login_after_clipboard_failure(self):
         process = mock.Mock()
-        process.stdout = iter(
-            ["Open this URL: https://github.com/login/device\n"]
-        )
-        process.wait.return_value = 1
-        with mock.patch.object(
-            GITHUB_AUTH.subprocess, "Popen", return_value=process
+        process.stdout = iter(["Failed to copy one-time code to clipboard\n"])
+        output = io.StringIO()
+        with contextlib.redirect_stderr(output), mock.patch.dict(
+            os.environ, {"GH_TOKEN": "fixture-secret"}, clear=True
         ), mock.patch.object(
-            GITHUB_AUTH.webbrowser, "open", return_value=False
+            GITHUB_AUTH, "_authentication_state", return_value=("absent", False, False)
+        ), mock.patch.object(
+            GITHUB_AUTH.subprocess, "Popen", return_value=process
         ), mock.patch.object(
             GITHUB_AUTH, "ready", return_value=True
         ), mock.patch.object(
             GITHUB_AUTH, "_prepare_auth_directory", return_value=True
         ):
-            authorized = GITHUB_AUTH._run_authorization(["gh", "auth", "refresh"])
+            state = GITHUB_AUTH.github_auth("apply", "")
 
-        self.assertFalse(authorized)
+        self.assertEqual(state, "blocked")
         process.terminate.assert_called_once_with()
+        process.wait.assert_called_once_with()
+        self.assertIn("Unset GH_TOKEN in this terminal before retrying.", output.getvalue())
+        self.assertNotIn("fixture-secret", output.getvalue())
+        self.assertIn(
+            "gh auth login --hostname github.com --git-protocol ssh --web "
+            "--clipboard=false --skip-ssh-key --scopes admin:public_key",
+            output.getvalue().splitlines(),
+        )
+
+    def test_authorization_prints_manual_refresh_when_automatic_flow_fails(self):
+        device_line = "Open this URL: https://github.com/login/device\n"
+        cases = (
+            ("browser unavailable", [device_line], 1, False, True),
+            ("gh failed after opening the browser", [device_line, "authorization expired\n"], 1, True, False),
+            ("gh exited without the device URL", [], 0, True, False),
+        )
+        for failure, lines, exit_status, browser_available, terminate in cases:
+            with self.subTest(failure=failure):
+                process = mock.Mock(stdout=iter(lines))
+                process.wait.return_value = exit_status
+                output = io.StringIO()
+                with contextlib.redirect_stderr(output), mock.patch.dict(
+                    os.environ, {}, clear=True
+                ), mock.patch.object(
+                    GITHUB_AUTH, "_authentication_state", return_value=("drifted", True, False)
+                ), mock.patch.object(
+                    GITHUB_AUTH.subprocess, "Popen", return_value=process
+                ), mock.patch.object(
+                    GITHUB_AUTH.webbrowser, "open", return_value=browser_available
+                ), mock.patch.object(
+                    GITHUB_AUTH, "ready", return_value=True
+                ), mock.patch.object(
+                    GITHUB_AUTH, "_prepare_auth_directory", return_value=True
+                ), mock.patch.object(
+                    GITHUB_AUTH, "_publish_auth_metadata"
+                ) as publish:
+                    state = GITHUB_AUTH.github_auth("apply", "")
+
+                self.assertEqual(state, "blocked")
+                self.assertEqual(process.terminate.called, terminate)
+                process.wait.assert_called_once_with()
+                publish.assert_not_called()
+                self.assertNotIn("Unset", output.getvalue())
+                self.assertIn(
+                    "gh auth refresh --hostname github.com --clipboard=false --scopes admin:public_key",
+                    output.getvalue().splitlines(),
+                )
 
     def test_authorization_rejects_plaintext_fallback_metadata(self):
         with tempfile.TemporaryDirectory() as directory:
