@@ -94,34 +94,22 @@ def _private_key_exposed(private_key):
     powershell = shutil.which("pwsh") or shutil.which("powershell")
     if powershell is None:
         return None
-    script = (
-        "$acl=Get-Acl -LiteralPath $args[0];"
-        "$owner=(New-Object System.Security.Principal.NTAccount($acl.Owner))."
-        "Translate([System.Security.Principal.SecurityIdentifier]).Value;"
-        "$safe=@($owner,'S-1-5-18','S-1-5-32-544');"
-        "$exposed=$false;"
-        "foreach($rule in $acl.Access){"
-        "try{$sid=$rule.IdentityReference.Translate("
-        "[System.Security.Principal.SecurityIdentifier]).Value}catch{continue};"
-        "if($rule.AccessControlType -eq "
-        "[System.Security.AccessControl.AccessControlType]::Allow -and "
-        "$safe -notcontains $sid -and ([int]$rule.FileSystemRights -band 1)){"
-        "$exposed=$true;break}};"
-        "if($exposed){'exposed'}else{'protected'}"
-    )
+    script = Path(__file__).resolve().parents[1] / "powershell/Get-SshPrivateKeyAccess.ps1"
     result = capture(
         [
             powershell,
             "-NoProfile",
             "-NonInteractive",
-            "-Command",
-            script,
+            "-File",
+            str(script),
+            "-PrivateKey",
             str(private_key),
         ]
     )
-    if result.returncode != 0:
+    state = result.stdout.strip()
+    if result.returncode != 0 or state not in {"exposed", "protected"}:
         return None
-    return result.stdout.strip().splitlines()[-1:] == ["exposed"]
+    return state == "exposed"
 
 
 def _warn_if_private_key_exposed(service_name, private_key):

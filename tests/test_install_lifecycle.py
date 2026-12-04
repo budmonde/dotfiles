@@ -1278,16 +1278,20 @@ class GithubSshKeyInstallerTests(unittest.TestCase):
             )
             self.assertIn("permissions were not changed", diagnostic.call_args.args[0])
 
-    def test_windows_private_key_acl_probe_returns_a_result(self):
+    def test_windows_private_key_acl_probe_checks_the_literal_path(self):
         if os.name != "nt":
             self.skipTest("Windows ACL probe")
 
         with tempfile.TemporaryDirectory() as temporary_directory:
-            private_key = Path(temporary_directory) / "private"
+            private_key = Path(temporary_directory) / "test [key] with 'quotes'.cmd"
             private_key.write_text("private material", encoding="utf-8")
-            exposed = SSH_KEY._private_key_exposed(private_key)
-
-        self.assertIsInstance(exposed, bool)
+            subprocess.run(
+                ["icacls", str(private_key), "/grant", "*S-1-1-0:(R)"],
+                capture_output=True,
+                check=True,
+            )
+            self.assertIs(SSH_KEY._private_key_exposed(private_key), True)
+            self.assertIsNone(SSH_KEY._private_key_exposed(private_key.with_suffix(".absent")))
 
     def test_apply_rotates_an_unusable_key_before_deleting_it(self):
         old_identity = ("ssh-ed25519", "OLD")
