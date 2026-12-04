@@ -94,7 +94,15 @@ checks:
         - uv run --no-project python -c "import os, runpy; from pathlib import Path; startup = Path(os.environ['PYTHONSTARTUP']); expected = Path(os.environ['XDG_CONFIG_HOME']) / 'python' / 'pythonrc'; assert startup.resolve() == expected.resolve(); runpy.run_path(startup); print('loaded')"
         - loaded
       python-history:
-        - uv run --no-project python -c "import os, runpy; from pathlib import Path; startup = Path(os.environ['PYTHONSTARTUP']); expected = Path(os.environ.get('XDG_STATE_HOME', Path.home() / '.local/state')) / 'python' / 'history'; history = Path(os.environ['PYTHONHISTFILE']); assert history.resolve() == expected.resolve(); scope = runpy.run_path(startup); assert scope['readline'] is None or Path(scope['histfile']).resolve() == history.resolve(); print('configured')"
+        - >-
+          uv run --no-project python -c "import os, runpy; from pathlib import Path;
+          startup = Path(os.environ['PYTHONSTARTUP']);
+          expected = Path(os.environ.get('XDG_STATE_HOME', Path.home() / '.local/state')) / 'python' / 'history';
+          history = Path(os.environ['PYTHONHISTFILE']); assert history.resolve() == expected.resolve();
+          scope = runpy.run_path(startup); selected = Path(scope.get('histfile', history)).resolve();
+          fallback = history.with_name(history.name + '.editline').resolve();
+          assert selected == history.resolve() or (scope.get('uses_editline') and selected == fallback);
+          print('configured')"
         - configured
       pdb:
         - >-

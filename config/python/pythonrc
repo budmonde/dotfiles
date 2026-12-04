@@ -1,6 +1,7 @@
 import os
 import atexit
 import rlcompleter
+from errno import EINVAL
 
 try:
     import readline
@@ -9,7 +10,11 @@ except ImportError:
 
 if readline is not None:
     # Enable tab completion (cross-platform when readline is available).
-    if 'libedit' in readline.__doc__:
+    uses_editline = (
+        getattr(readline, "backend", None) == "editline"
+        or "libedit" in (readline.__doc__ or "")
+    )
+    if uses_editline:
         readline.parse_and_bind("bind ^I rl_complete")
     else:
         readline.parse_and_bind("tab: complete")
@@ -26,5 +31,15 @@ if readline is not None:
         readline.read_history_file(histfile)
     except FileNotFoundError:
         pass
+    except OSError as error:
+        if not uses_editline or error.errno != EINVAL:
+            raise
+        # Preserve history written in a format editline cannot read.
+        histfile += ".editline"
+        os.environ["PYTHONHISTFILE"] = histfile
+        try:
+            readline.read_history_file(histfile)
+        except FileNotFoundError:
+            pass
     atexit.register(readline.write_history_file, histfile)
     readline.set_history_length(10000)
