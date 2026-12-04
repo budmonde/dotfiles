@@ -8,13 +8,13 @@ checks:
           $expected = [IO.Path]::GetFullPath((Join-Path $env:XDG_DATA_HOME "go"));
           $actual = [IO.Path]::GetFullPath((go env GOPATH).Trim());
           if ($actual -ieq $expected) { "configured" } else { "misconfigured" }
-        - configured
+        - '(?m)^configured$'
       module-cache:
         - >-
           $expected = [IO.Path]::GetFullPath((Join-Path $env:XDG_CACHE_HOME "go\mod"));
           $actual = [IO.Path]::GetFullPath((go env GOMODCACHE).Trim());
           if ($actual -ieq $expected) { "configured" } else { "misconfigured" }
-        - configured
+        - '(?m)^configured$'
 
   visual-studio:
     commands:
