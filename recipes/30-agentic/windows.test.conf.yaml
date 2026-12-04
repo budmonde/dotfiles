@@ -11,7 +11,7 @@ checks:
           $actual = [IO.Path]::GetFullPath([string]$report.checks."config.load".details.CODEX_HOME);
           $expected = [IO.Path]::GetFullPath($env:CODEX_HOME);
           if ($actual -ieq $expected) { "configured" } else { "misconfigured" }
-        patterns: [configured]
+        patterns: ['(?m)^configured$']
         timeout: 30
 
   codex-environment:
