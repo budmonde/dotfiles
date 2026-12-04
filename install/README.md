@@ -195,6 +195,13 @@ Verify it with `./test.sh --recipe base --check git`.
 The base recipe installs Zsh on APT-based hosts.
 On other Unix hosts, install Zsh with the host package manager if it is unavailable.
 
+## Git HTTPS credentials
+
+After applying base on glibc-based Linux x64 or arm64, run `./install.sh --recipe keyring` in a session with an unlocked Secret Service keyring.
+The recipe installs Git Credential Manager and generates `$XDG_CONFIG_HOME/git/config.credential`. Authenticate through Git on first use to save the credential in the keyring.
+Run `./test.sh --recipe keyring --check git-credential-manager` to verify the installation and configuration.
+Git for Windows supplies its own credential manager and uses Windows Credential Manager.
+
 ## Recipe selection
 
 Every recipe has a directory named by its two-digit order and tag, such as `recipes/20-node/`.

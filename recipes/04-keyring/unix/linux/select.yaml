@@ -1,0 +1,8 @@
+- probe:
+    sudo: [install/select/host.py, noninteractive-sudo]
+
+- select:
+    - when: {sudo: available}
+      target: systemspace
+    - when: {sudo: unavailable}
+      target: userspace

@@ -31,16 +31,20 @@ def linux_keyring_prefix():
     return data_home / "dotfiles/keyring" / ("ubuntu-noble-" + platform.machine())
 
 
+def linux_keyring_library_dirs(prefix):
+    return [
+        str(path) for path in sorted((prefix / "usr/lib").glob("*-linux-*"))
+        if path.is_dir()
+    ]
+
+
 def linux_keyring_command(name):
     environment = os.environ.copy()
     if ubuntu_noble_archive():
         prefix = linux_keyring_prefix()
         executable = prefix / "usr/bin" / name
         if executable.is_file() and os.access(executable, os.X_OK):
-            libraries = [
-                str(path) for path in sorted((prefix / "usr/lib").glob("*-linux-*"))
-                if path.is_dir()
-            ]
+            libraries = linux_keyring_library_dirs(prefix)
             if environment.get("LD_LIBRARY_PATH"):
                 libraries.append(environment["LD_LIBRARY_PATH"])
             if libraries:

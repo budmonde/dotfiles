@@ -1,0 +1,8 @@
+schema_version: 3
+
+checks:
+  git-credential-manager:
+    commands:
+      configuration:
+        command: uv run --no-project python install/resources/git-credential-manager.unix.py recipes/04-keyring/unix/linux/git-credential-manager.json status
+        patterns: ['(?m)^(current|unsupported)$']

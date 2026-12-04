@@ -1547,7 +1547,8 @@ class RecipeTests(unittest.TestCase):
             ) as run:
                 configs = ORCHESTRATE.install_configs(REPO_ROOT, selected)
                 self.assertEqual(configs, [
-                    "recipes/04-keyring/unix/{}.conf.yaml".format(variant),
+                    "recipes/04-keyring/unix/linux/{}.conf.yaml".format(variant),
+                    "recipes/04-keyring/unix/linux/after.conf.yaml",
                     "recipes/04-keyring/after.conf.yaml",
                     "recipes/05-github/unix.conf.yaml",
                 ])

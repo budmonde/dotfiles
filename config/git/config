@@ -105,8 +105,6 @@
 [includeIf "gitdir:/mnt/"]
 	path = config-windows-mount
 
-[credential "https://git.overleaf.com"]
-	provider = generic
-
 [include]
+	path = config.credential
 	path = config.local
