@@ -234,7 +234,7 @@ def ready():
             return True
         diagnostic(
             "This session needs an unlocked Secret Service keyring and dbus-send. "
-            "For a headless session, run python3 install/keyring-session.py from common."
+            "For a headless session, run python3 install/keyring-session.py from the dotfiles checkout root."
         )
     elif sys.platform == "darwin":
         if _mac_keyring_ready():
