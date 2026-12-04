@@ -18,3 +18,4 @@
 - install:
     - [[install/resources/npm-global.py, "@openai/codex"], Installing Codex CLI]
     - [[install/resources/npm-global.py, "@anthropic-ai/claude-code"], Installing Claude Code]
+    - [[install/resources/npm-global.py, "@earendil-works/pi-coding-agent", --version, "1.7.0"], Installing Pi coding agent]

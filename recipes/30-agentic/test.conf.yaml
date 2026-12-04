@@ -15,3 +15,10 @@ checks:
     commands:
       version: [claude --version]
       authentication: [claude auth status, '"loggedIn":\s*true']
+
+  pi:
+    paths:
+      pi:
+        locations: ["$FNM_MULTISHELL_PATH", "$XDG_DATA_HOME/fnm/node-versions"]
+    commands:
+      version: [pi --version, '^1\.7\.0\s*$']
