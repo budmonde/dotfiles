@@ -202,6 +202,15 @@ The recipe installs Git Credential Manager and generates `$XDG_CONFIG_HOME/git/c
 Run `./test.sh --recipe keyring --check git-credential-manager` to verify the installation and configuration.
 Git for Windows supplies its own credential manager and uses Windows Credential Manager.
 
+If a host rejects an expired or revoked token, use `git credential reject` with the same HTTPS URL and username as the failing remote.
+For a host that expects the username `git`, use this form with the project's actual URL.
+
+```sh
+printf 'url=https://git@example.com/project.git\n\n' | git credential reject
+```
+
+Retry the Git operation in an unlocked keyring session and enter the replacement token at the prompt.
+
 ## Recipe selection
 
 Every recipe has a directory named by its two-digit order and tag, such as `recipes/20-node/`.
