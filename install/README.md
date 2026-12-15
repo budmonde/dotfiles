@@ -30,6 +30,7 @@ The plugin validates and invokes each selected resource script without introduci
 | `orchestrate.py` | CLI selection, machine plans, and execution through Dotbot or Envtest. |
 
 Put single-file installers directly in `install/resources/`.
+The uv lifecycle module also provides its recipe CLI directly from `install/lib/lifecycle/python/uv.py`, avoiding a separate wrapper resource.
 When a tool has separate implementations, keep them together, as in `node/unix.sh` and `node/windows.ps1`.
 Each platform recipe names the applicable file, and each installer checks its own platform-specific requirements.
 Resolve resource and link paths relative to the consuming checkout root.
@@ -156,24 +157,34 @@ def install(operation, requested_version):
 ```
 
 Pass the handler to `core.main()` with the lifecycle arguments.
-A uv resource uses the same controls and can supply a source:
+The uv lifecycle module is also the recipe entrypoint for Python tools installed from a package index:
 
-```python
-from lifecycle.python import uv
-
-
-def install(operation, requested_version):
-    return uv.tool(
-        "example",
-        "example",
-        operation=operation,
-        requested_version=requested_version,
-        source="git+ssh://git@example.com/team/example.git",
-    )
+```yaml
+- install:
+    - [[install/lib/lifecycle/python/uv.py, example-package, --executable, example, --env, "UV_PYTHON=>=3.12"], Installing example]
 ```
 
-An exact recipe version can accompany a Git source requirement.
-The installer verifies both the selected source and the package version reported by that source.
+The resource normally uses uv from PATH.
+During base setup, it also recognizes uv in `~/.local/bin` and the Windows WinGet links directory, so it can run immediately after uv is installed.
+It accepts `--version VERSION` for an exact pin and repeatable `--env NAME=VALUE` overrides.
+Overrides are merged with the inherited environment for child processes only; the last value for a repeated name wins.
+Use uv's documented environment variables to select a package index or Python interpreter without adding a resource wrapper.
+Keep secrets out of these arguments because Dotbot logs recipe commands.
+Python callers can supply the same overrides through `uv.tool(..., env={...})`.
+Ordinary apply preserves an acceptable installed version; explicit upgrade uses the same overrides when requesting an update.
+An environment setting alone does not declare installed state drift, so changing one does not force reinstallation of an otherwise acceptable tool.
+
+Use `--source` for a Git requirement, with its branch, tag, or commit in the recipe:
+
+```yaml
+- install:
+    - [[install/lib/lifecycle/python/uv.py, example, --source, "git+https://example.com/team/example.git@v1.2.3", --version, "1.2.3"], Installing example]
+```
+
+The source selects the Git revision; an optional exact version checks the resulting package metadata.
+Both are verified against the uv receipt and installed tool.
+An explicit upgrade of an unpinned Git source refreshes the source and dependencies; ordinary apply preserves a matching installed source.
+Keep tool-specific wrappers only when they implement behavior the generic resource cannot express.
 
 ## Writing a custom installer
 

@@ -30,7 +30,6 @@
 
 - install:
     - [[install/resources/winget.ps1, astral-sh.uv], Installing uv]
-    - [install/resources/shellver/windows.ps1, Installing Shellver]
     - [install/resources/profile-loader.ps1, Installing the PowerShell profile loader]
     - [[install/resources/winget.ps1, Microsoft.PowerShell], Installing PowerShell 7]
 

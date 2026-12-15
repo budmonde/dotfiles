@@ -1,4 +1,4 @@
 # Shared research tooling for Unix and Windows.
 
 - install:
-    - [install/resources/huggingface-cli.py, Installing Hugging Face CLI]
+    - [[install/lib/lifecycle/python/uv.py, hf], Installing Hugging Face CLI]

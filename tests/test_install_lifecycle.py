@@ -761,7 +761,7 @@ class UvToolTests(unittest.TestCase):
 
         self.assertEqual(requirement, source)
         capture.assert_called_once_with(
-            ["uv", "tool", "list", "--show-version-specifiers"]
+            ["uv", "tool", "list", "--show-version-specifiers"], env=None
         )
 
     def test_state_rejects_an_editable_requirement_for_a_git_source(self):
@@ -1550,7 +1550,7 @@ class RecipeTests(unittest.TestCase):
                     "recipes/04-keyring/unix/linux/{}.conf.yaml".format(variant),
                     "recipes/04-keyring/unix/linux/after.conf.yaml",
                     "recipes/04-keyring/after.conf.yaml",
-                    "recipes/05-github/unix.conf.yaml",
+                    "recipes/05-github/before.conf.yaml",
                 ])
                 self.assertEqual([call.args[0][-1] for call in run.call_args_list], ["os", "noninteractive-sudo"])
 
@@ -2022,9 +2022,11 @@ class ManifestTests(unittest.TestCase):
         }
         for manifest, reference, _ in self.references():
             name = manifest.relative_to(REPO_ROOT / "recipes").parts[1].split(".")[0]
-            resource = Path(reference).relative_to("install/resources").as_posix()
-            shared = re.fullmatch(r"[^/]+(?<!\.unix)(?<!\.windows)\.py", resource)
-            platform = re.fullmatch(host_resources.get(name, r"(?!)"), resource)
+            resource = Path(reference).relative_to("install").as_posix()
+            shared = resource == "lib/lifecycle/python/uv.py" or re.fullmatch(
+                r"resources/[^/]+(?<!\.unix)(?<!\.windows)\.py", resource
+            )
+            platform = re.fullmatch("resources/" + host_resources.get(name, r"(?!)"), resource)
             self.assertTrue(shared or platform, (manifest, reference))
 
     def test_node_recipe_owns_one_cross_platform_exact_version(self):

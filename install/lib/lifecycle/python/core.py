@@ -1,7 +1,7 @@
 import subprocess
 import sys
 from pathlib import Path
-from typing import Callable, List, Optional, Sequence
+from typing import Callable, List, Mapping, Optional, Sequence
 
 
 Handler = Callable[[str, str], str]
@@ -25,11 +25,13 @@ def diagnostic(message: str) -> None:
 
 
 def capture(
-    arguments: Sequence[str], cwd: Optional[Path] = None
+    arguments: Sequence[str], cwd: Optional[Path] = None,
+    *, env: Optional[Mapping[str, str]] = None,
 ) -> subprocess.CompletedProcess:
     return subprocess.run(
         list(arguments),
         cwd=str(cwd) if cwd else None,
+        env=env,
         stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,

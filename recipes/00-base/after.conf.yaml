@@ -1,6 +1,7 @@
 # Cross-platform configuration applied after the platform-specific manifest.
 
 - install:
+    - [[install/lib/lifecycle/python/uv.py, shellver, --source, "git+https://github.com/budmonde/shellver.git@main"], Installing Shellver]
     - [install/resources/nvim-plugins.py, Restoring Neovim plugins from lazy-lock.json]
 
 - shell:
