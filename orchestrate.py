@@ -292,7 +292,7 @@ def run_test(repo_root: Path, configs: Sequence[str], arguments: Sequence[str]) 
         invocation,
         cwd=str(repo_root),
         check=False,
-        env=environment,
+        env={**environment, "DOTBOT_INSTALL_REPO_ROOT": str(repo_root.resolve())},
     )
     hook = environment.get("DOTFILES_TEST_POST_HOOK")
     partial_or_listing = any(

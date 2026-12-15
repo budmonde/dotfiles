@@ -5,3 +5,5 @@
     - [install/resources/gnome-terminal.unix.py, Configuring the Dotfiles GNOME Terminal profile]
     - [[install/resources/apt-package.sh, python3-gi], Installing GNOME settings bindings]
     - [install/resources/gnome-hotkeys.unix.py, Applying GNOME keyboard shortcuts]
+    - [[install/resources/apt-package.sh, flatpak], Installing Flatpak]
+    - [[install/resources/flatpak-package.sh, md.obsidian.Obsidian, --accept-command, obsidian], Installing Obsidian from Flathub]

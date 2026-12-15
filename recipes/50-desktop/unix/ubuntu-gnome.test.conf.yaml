@@ -15,3 +15,7 @@ checks:
   gnome-hotkeys:
     commands:
       shortcuts: [install/resources/gnome-hotkeys.unix.py status, '(?m)^current$']
+
+  obsidian:
+    commands:
+      installed: [bash install/resources/flatpak-package.sh md.obsidian.Obsidian --accept-command obsidian status, '(?m)^current$']

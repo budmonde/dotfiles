@@ -41,6 +41,7 @@
     - [install/resources/vscode-user-data.ps1, Preparing Visual Studio Code user data]
     - [[install/resources/winget.ps1, Microsoft.VisualStudioCode], Installing Visual Studio Code]
     - [[install/resources/winget.ps1, Mozilla.Firefox], Installing Firefox]
+    - [[install/resources/winget.ps1, Obsidian.Obsidian], Installing Obsidian]
 
 - shell:
     - [shellver bump machine, Refreshing Shellver machine generation]

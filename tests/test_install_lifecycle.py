@@ -1937,6 +1937,19 @@ class RecipeTests(unittest.TestCase):
                     self.assertEqual(child["ENVTEST_LOG_DIRECTORY"], "logs")
                     self.assertEqual(os.environ["ENVTEST_MACHINE_ID"], "stale")
 
+    def test_test_launcher_exports_the_selected_install_repo_root(self):
+        result = subprocess.CompletedProcess([], 0)
+        with tempfile.TemporaryDirectory(prefix="selected checkout ") as directory:
+            selected_root = Path(directory).resolve()
+            with mock.patch.object(ORCHESTRATE, "initialize_envtest"), mock.patch.object(
+                ORCHESTRATE, "recipe_environment",
+                return_value={"DOTBOT_INSTALL_REPO_ROOT": "stale", "PATH": ""},
+            ), mock.patch.object(ORCHESTRATE.subprocess, "run", return_value=result) as run:
+                ORCHESTRATE.run_test(selected_root, [], ["--list-checks"])
+
+        child_environment = run.call_args.kwargs["env"]
+        self.assertEqual(child_environment["DOTBOT_INSTALL_REPO_ROOT"], str(selected_root))
+
     def test_test_adapter_preserves_the_callers_path(self):
         result = subprocess.CompletedProcess([], 0)
         with mock.patch.object(ORCHESTRATE, "initialize_envtest"), mock.patch.object(

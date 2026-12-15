@@ -34,3 +34,7 @@ checks:
   firefox:
     commands:
       installed: ["if (((winget list --id Mozilla.Firefox 2>$null) | Out-String) -match 'Mozilla.Firefox') { 'installed' } else { 'missing' }", installed]
+
+  obsidian:
+    commands:
+      installed: ["if (((winget list --id Obsidian.Obsidian --exact 2>$null) | Out-String) -match 'Obsidian[.]Obsidian') { 'installed' } else { 'missing' }", installed]

@@ -98,6 +98,8 @@ The child process receives:
 | --- | --- |
 | `DOTBOT_INSTALL_REPO_ROOT` | Canonical path to the owning repository. |
 
+The dotfiles Envtest launcher also exports this path for installer `status` probes in recipe checks.
+
 ## Reusing a backend
 
 Use a generic resource command when an existing backend owns all required behavior.
@@ -132,6 +134,15 @@ Invoke-DotbotInstaller {
     Invoke-WinGetPackage -PackageId $PackageId -Operation $Operation -RequestedVersion $RequestedVersion
 }
 ```
+
+A Flatpak resource installs an application from Flathub for the current user.
+Pass the Flatpak application ID and optionally use `--accept-command` to preserve an existing installation on PATH.
+
+~~~yaml
+- install:
+    - [[install/resources/apt-package.sh, flatpak], Installing Flatpak]
+    - [[install/resources/flatpak-package.sh, md.obsidian.Obsidian, --accept-command, obsidian], Installing Obsidian from Flathub]
+~~~
 
 A Python resource adds `install/lib/` to its import path.
 The npm resource receives the package name from its recipe:

@@ -57,7 +57,7 @@ checks:
       "$XDG_CONFIG_HOME/tmux/plugins/tmux-continuum/continuum.tmux": file
     paths: [tmux]
     commands:
-      plugin-state: [DOTBOT_INSTALL_REPO_ROOT="$PWD" ./install/resources/tmux-plugins.sh status, '(?m)^current$']
+      plugin-state: [./install/resources/tmux-plugins.sh status, '(?m)^current$']
       version: [tmux -V, tmux]
       configuration:
         - >-
