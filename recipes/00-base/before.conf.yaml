@@ -46,6 +46,7 @@
     # Common launchers
     ~/.local/bin/git-filter-repo: bin/git-filter-repo
     ~/.local/bin/set-title: bin/set-title
+    ~/.local/bin/ssh-with-browser: bin/ssh-with-browser
 
 - shell:
     - [git submodule update --init --recursive, Installing submodules]

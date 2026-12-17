@@ -144,6 +144,15 @@ checks:
     commands:
       help: [git-filter-repo --help, 'Rewrite \(or analyze\) repository history']
 
+  ssh-with-browser:
+    links:
+      "~/.local/bin/ssh-with-browser": bin/ssh-with-browser
+    paths:
+      ssh-with-browser:
+        locations: ["~/.local/bin"]
+    commands:
+      version: [ssh-with-browser --version, '^ssh-with-browser [0-9]+\.']
+
   set-title:
     links:
       "~/.local/bin/set-title": bin/set-title

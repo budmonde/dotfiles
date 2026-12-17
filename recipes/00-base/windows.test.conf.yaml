@@ -51,6 +51,7 @@ checks:
     links:
       "~/.local/bin/git-filter-repo.cmd": bin/git-filter-repo.cmd
       "~/.local/bin/set-title.cmd": bin/set-title.cmd
+      "~/.local/bin/ssh-with-browser.cmd": bin/ssh-with-browser.cmd
       "~/.local/bin/push-notify.ps1": bin/push-notify.ps1
       "~/.local/bin/push-notify.cmd": bin/push-notify.cmd
       "~/.local/bin/optimize-wsl-vhd.bat": bin/optimize-wsl-vhd.bat

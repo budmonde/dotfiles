@@ -1,0 +1,317 @@
+#!/usr/bin/env python3
+"""Open remote web links in your desktop browser over SSH.
+
+Install the base recipe on both machines, then run ssh-with-browser <host>
+from your desktop. During the session, remote programs that honor BROWSER
+can open HTTP and HTTPS links on your desktop.
+
+Connect only to trusted hosts. The wrapper stores a copy of your desktop's
+browser relay key under ~/.ssh/browser-relay/ on the remote host.
+"""
+
+import getopt
+import hashlib
+import hmac
+import http.client
+import json
+import os
+import re
+import secrets
+import shlex
+import socket
+import subprocess
+import sys
+import tempfile
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+from threading import Thread
+from urllib.parse import urlsplit
+
+
+VERSION = "0.6.0"
+RELAY_DIR = Path.home() / ".ssh" / "browser-relay"
+TIMEOUT = 5
+MAX_URL_BYTES = 16384
+KEY_BYTES = 43
+SSH_OPTIONS = "46AaB:b:Cc:D:E:e:F:gI:i:J:KkL:l:m:no:p:qR:TtvXxYy"
+ENROLLMENT_OPTIONS = frozenset(
+    "-4 -6 -A -a -B -b -C -c -F -I -i -J -K -k -l -m -o -p -q -v".split()
+)
+
+
+def require_private_directory(directory):
+    if os.name == "posix":
+        info = directory.stat()
+        if info.st_uid != os.getuid() or info.st_mode & 0o077:
+            raise ValueError(f"{directory} must be owned by you and private (mode 700)")
+
+
+def read_key(path):
+    require_private_directory(path.parent)
+    key = path.read_bytes().strip()
+    if not re.fullmatch(rb"[A-Za-z0-9_-]{43}", key):
+        raise ValueError(f"Invalid relay key in {path}")
+    return key
+
+
+def install_key(path, key):
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    require_private_directory(path.parent)
+    # Publish the key atomically so concurrent connections never read a partial file.
+    with tempfile.TemporaryDirectory(dir=path.parent) as directory:
+        candidate = Path(directory) / "key"
+        with os.fdopen(os.open(candidate, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as handle:
+            handle.write(key)
+        os.link(candidate, path)
+
+
+def generate_key(path):
+    install_key(path, secrets.token_urlsafe(32).encode("ascii"))
+
+
+def prepare_connection():
+    key = sys.stdin.buffer.read(KEY_BYTES + 1)
+    if not re.fullmatch(rb"[A-Za-z0-9_-]{43}", key):
+        raise ValueError("Expected a relay key on standard input")
+    fingerprint = hashlib.sha256(key).hexdigest()[:20]
+    key_file = RELAY_DIR / f"desktop-{fingerprint}.key"
+    try:
+        install_key(key_file, key)
+    except FileExistsError:
+        if not hmac.compare_digest(read_key(key_file), key):
+            raise ValueError(f"An existing key conflicts with {key_file}")
+    print(json.dumps({
+        "key": str(key_file),
+        "socket": str(RELAY_DIR / f"login-{secrets.token_hex(8)}.sock"),
+    }))
+
+
+def desktop_key(key_file):
+    try:
+        key = read_key(key_file)
+    except FileNotFoundError:
+        try:
+            generate_key(key_file)
+        except FileExistsError:
+            pass  # Another launcher may already have enrolled this desktop.
+        key = read_key(key_file)
+    return key
+
+
+def prepare_host(host, key, ssh_options):
+    options = ["-o", "ControlPath=none", "-o", "ClearAllForwardings=yes"]
+    prepare = subprocess.run(
+        ["ssh", "-T", "-o", "PermitLocalCommand=no", *options, *ssh_options, "--", host,
+         '"$HOME/.local/bin/ssh-with-browser" --prepare-connection'],
+        input=key, stdout=subprocess.PIPE,
+    )
+    if prepare.returncode:
+        raise ValueError("Could not prepare the remote relay. Install the base recipe on the SSH host first.")
+    try:
+        endpoint = json.loads(prepare.stdout)
+        socket_path = endpoint["socket"]
+        remote_key = endpoint["key"]
+        if not all(isinstance(path, str) and path.startswith("/") for path in (socket_path, remote_key)):
+            raise ValueError
+    except (KeyError, TypeError, ValueError):
+        raise ValueError("The SSH host did not return a browser relay endpoint") from None
+    if any(char in socket_path for char in ":\n\r%"):
+        raise ValueError("The remote socket path cannot be used with SSH RemoteForward")
+    return socket_path, remote_key
+
+
+def connect_desktop(host, key_file, ssh_options, command):
+    key = desktop_key(key_file)
+    transport, client_options = [], []
+    for option, value in ssh_options:
+        tokens = [option, value] if option.lstrip("-") + ":" in SSH_OPTIONS else [option]
+        client_options.extend(tokens)
+        if option in ENROLLMENT_OPTIONS:
+            transport.extend(tokens)
+    socket_path, remote_key = prepare_host(host, key, transport)
+    if not command and not any(option in ("-t", "-T") for option, _ in ssh_options) and sys.stdin.isatty():
+        client_options.append("-t")
+    cleanup = "rm -f -- " + shlex.quote(socket_path)
+    # OpenSSH joins remote command arguments with spaces before sending them.
+    target = " ".join(command) if command else '"${SHELL:-/bin/sh}" -l'
+    remote_shell = (
+        f"export SSH_BROWSER_RELAY_SOCKET={shlex.quote(socket_path)} "
+        f"SSH_BROWSER_RELAY_KEY_FILE={shlex.quote(remote_key)} BROWSER=ssh-with-browser; "
+        f"trap {shlex.quote(cleanup)} EXIT; trap 'exit 129' HUP; "
+        + target
+    )
+    with RelayServer(key, open_browser) as server:
+        worker = Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        try:
+            port = server.server_address[1]
+            return subprocess.call([
+                "ssh", "-o", "ExitOnForwardFailure=yes", "-o", "ControlPath=none",
+                "-o", "ForkAfterAuthentication=no", *client_options,
+                "-R", f"{socket_path}:127.0.0.1:{port}", "--", host, remote_shell,
+            ])
+        finally:
+            server.shutdown()
+            worker.join()
+
+
+def run_ssh(argv):
+    usage = "Usage: ssh-with-browser [ssh options] destination [--] [command [arguments...]]"
+    if argv in ([], ["-h"], ["--help"]):
+        print(usage)
+        print("       ssh-with-browser https://example.com/")
+        print("Run a foreground SSH shell or command with a browser relay owned by that session.")
+        return 0 if argv else 1
+    if argv == ["--version"]:
+        print(f"ssh-with-browser {VERSION}")
+        return 0
+    try:
+        options, args = getopt.getopt(argv, SSH_OPTIONS)
+        if not args or not args[0]:
+            raise ValueError("An SSH destination is required")
+        host, *command = args
+        if command and command[0] == "--":
+            command.pop(0)
+        elif command and command[0].startswith("-"):
+            raise ValueError("Put SSH options before the destination")
+        blocked = {
+            "clearallforwardings", "controlmaster", "controlpath", "controlpersist",
+            "forkafterauthentication", "remotecommand", "sessiontype", "stdinnull",
+        }
+        for option, value in options:
+            if option == "-o":
+                keyword = re.split(r"[=\s]+", value.lstrip(), maxsplit=1)[0]
+                if keyword.lower() in blocked:
+                    raise ValueError(f"{keyword} is incompatible with a session-owned relay")
+    except getopt.GetoptError as error:
+        raise ValueError(str(error)) from None
+    return connect_desktop(host, configured_key_file(), options, command)
+
+
+def validate_url(data):
+    if not 0 < len(data) <= MAX_URL_BYTES:
+        raise ValueError("URL length is out of range")
+    url = data.decode("utf-8")
+    if any(char.isspace() or ord(char) < 32 or char in "\\\x7f" for char in url):
+        raise ValueError("URL contains invalid characters")
+    parts = urlsplit(url)
+    if parts.scheme not in ("http", "https") or not parts.hostname:
+        raise ValueError("Expected an absolute HTTP or HTTPS URL")
+    return url
+
+
+def report_opener_status(process):
+    if process.wait() != 0:
+        print("Desktop browser opener failed", file=sys.stderr)
+
+
+def open_browser(url):
+    if os.name == "nt":
+        os.startfile(url)
+        return
+    opener = "open" if sys.platform == "darwin" else "xdg-open"
+    process = subprocess.Popen(
+        [opener, url], stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    Thread(target=report_opener_status, args=(process,), daemon=True).start()
+
+
+class RelayHandler(BaseHTTPRequestHandler):
+    def setup(self):
+        self.request.settimeout(TIMEOUT)
+        super().setup()
+
+    def log_message(self, format, *args):
+        # Request text can contain private URLs or credentials.
+        pass
+
+    def do_POST(self):
+        if self.path != "/open":
+            self.send_error(404)
+            return
+        supplied = self.headers.get("Authorization", "").encode("latin-1")
+        if not hmac.compare_digest(supplied, self.server.authorization):
+            self.send_error(403)
+            return
+        try:
+            length = int(self.headers.get("Content-Length", ""))
+            if not 0 < length <= MAX_URL_BYTES:
+                raise ValueError("Invalid content length")
+            data = self.rfile.read(length)
+            if len(data) != length:
+                raise ValueError("Incomplete URL")
+            url = validate_url(data)
+        except ValueError:
+            self.send_error(400)
+            return
+        try:
+            self.server.open_url(url)
+        except OSError:
+            print("Could not start the desktop browser opener", file=sys.stderr)
+            self.send_error(500)
+            return
+        self.send_response(204)
+        self.end_headers()
+
+
+class RelayServer(HTTPServer):
+    def __init__(self, key, open_url):
+        self.authorization = b"Bearer " + key
+        self.open_url = open_url
+        super().__init__(("127.0.0.1", 0), RelayHandler)
+
+
+class TunnelConnection(http.client.HTTPConnection):
+    def __init__(self, endpoint):
+        super().__init__("localhost", timeout=TIMEOUT)
+        self.endpoint = endpoint
+
+    def connect(self):
+        require_private_directory(self.endpoint.parent)
+        self.sock = socket.socket(socket.AF_UNIX)
+        self.sock.settimeout(self.timeout)
+        self.sock.connect(os.fspath(self.endpoint))
+
+
+def forward_url(endpoint, key, url):
+    data = url.encode("utf-8")
+    validate_url(data)
+    connection = TunnelConnection(endpoint)
+    try:
+        connection.request("POST", "/open", data, {"Authorization": b"Bearer " + key})
+        response = connection.getresponse()
+        if response.status != 204:
+            raise ValueError(f"Desktop relay rejected the request (HTTP {response.status})")
+    finally:
+        connection.close()
+
+
+def configured_key_file():
+    return Path(os.environ.get("SSH_BROWSER_RELAY_KEY_FILE", RELAY_DIR / "key")).expanduser()
+
+
+def main():
+    args = sys.argv[1:]
+    try:
+        if args == ["--prepare-connection"]:
+            prepare_connection()
+        elif args and args[0].lower().startswith(("http://", "https://")):
+            socket_path = os.environ.get("SSH_BROWSER_RELAY_SOCKET")
+            if not socket_path:
+                raise ValueError("No browser relay in this shell. Connect with ssh-with-browser first.")
+            if len(args) != 1:
+                raise ValueError("Pass one URL to open in the desktop browser.")
+            forward_url(Path(socket_path).expanduser(), read_key(configured_key_file()), args[0])
+        else:
+            return run_ssh(args)
+    except KeyboardInterrupt:
+        return 130
+    except (OSError, ValueError, http.client.HTTPException) as error:
+        print(f"ssh-with-browser: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
