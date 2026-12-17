@@ -43,6 +43,7 @@ function Invoke-DotbotCapturedCommand($FilePath, $ArgumentList) {
     if ($ArgumentList -contains '--scope') { throw 'Unexpected scope override' }
     $id = $ArgumentList[2]
     if ($ArgumentList[0] -eq 'list') {
+        if ($ArgumentList -contains '--version') { throw 'Invalid list option' }
         if ($id -eq 'Example.Missing' -and !$script:installed) {
             return @{ ExitCode = -1978335212; Output = 'No installed package found' }
         }
@@ -63,6 +64,13 @@ function Invoke-DotbotCapturedCommand($FilePath, $ArgumentList) {
     def test_status_reports_present_and_absent_without_mutation(self):
         for package, state in (("Example.App", "current"), ("Example.Missing", "absent")):
             result = self.run_resource(package, "status")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout.strip(), state)
+            self.assertEqual(result.stderr, "")
+
+    def test_status_reads_the_installed_version_without_mutation(self):
+        for pin, state in (("1.2.3", "current"), ("1.2.30", "drifted")):
+            result = self.run_resource("Example.App", "-RequestedVersion", pin, "status")
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(result.stdout.strip(), state)
             self.assertEqual(result.stderr, "")

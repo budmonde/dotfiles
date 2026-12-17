@@ -10,9 +10,11 @@ function Get-WinGetPackageState {
         return 'blocked'
     }
 
-    $details = Invoke-DotbotCapturedCommand -FilePath $winget.Path -ArgumentList @(
-        'list', '--id', $PackageId, '--exact', '--details', '--disable-interactivity'
-    )
+    $query = @('list', '--id', $PackageId, '--exact', '--details', '--disable-interactivity')
+    if ($RequestedVersion) {
+        $query += @('--output-locale', 'en-US')
+    }
+    $details = Invoke-DotbotCapturedCommand -FilePath $winget.Path -ArgumentList $query
     $packagePattern = '\[' + [regex]::Escape($PackageId) + '\]'
     if ($details.Output -notmatch $packagePattern) {
         if ($details.Output -match 'No installed package found' -or $details.ExitCode -eq -1978335212) {
@@ -25,11 +27,10 @@ function Get-WinGetPackageState {
     }
 
     if ($RequestedVersion) {
-        $requested = Invoke-DotbotCapturedCommand -FilePath $winget.Path -ArgumentList @(
-            'list', '--id', $PackageId, '--exact', '--version', $RequestedVersion,
-            '--details', '--disable-interactivity'
-        )
-        if ($requested.Output -notmatch $packagePattern) {
+        if ($details.Output -notmatch '(?m)^Version:[ \t]*([^\r\n]+)') {
+            return 'blocked'
+        }
+        if ($Matches[1].Trim() -ne $RequestedVersion) {
             return 'drifted'
         }
     }
