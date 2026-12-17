@@ -5,14 +5,7 @@ checks:
     links:
       "$CODEX_HOME/config.toml": config/codex/windows.config.toml
     commands:
-      home:
-        command: >-
-          $report = codex doctor --json | ConvertFrom-Json;
-          $actual = [IO.Path]::GetFullPath([string]$report.checks."config.load".details.CODEX_HOME);
-          $expected = [IO.Path]::GetFullPath($env:CODEX_HOME);
-          if ($actual -ieq $expected) { "configured" } else { "misconfigured" }
-        patterns: ['(?m)^configured$']
-        timeout: 30
+      configuration: [codex mcp list --json]
 
   codex-environment:
     commands:

@@ -75,7 +75,9 @@ checks:
         locations: ["~/.local/bin", "%ProgramFiles%/Neovim"]
     commands:
       version: [nvim --version, NVIM]
-      configuration: ['nvim --headless "+lua print(vim.o.ttimeoutlen)" "+qa"', '(?m)^50$']
+      configuration:
+        command: 'nvim --headless "+lua print(vim.o.ttimeoutlen)" "+qa"'
+        patterns: ['(?m)^50$']
       plugin-lock: [uv run --no-project python install/resources/nvim-plugins.py status, '(?m)^current$']
 
   # Python runtime

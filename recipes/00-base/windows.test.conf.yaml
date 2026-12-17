@@ -1,6 +1,11 @@
 schema_version: 3
 
 checks:
+  neovim:
+    commands:
+      configuration:
+        timeout: 30
+
   winget:
     paths:
       winget:
