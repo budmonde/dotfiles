@@ -23,12 +23,9 @@ checks:
     links:
       "~/.profile.ps1": config/profile.ps1
       "$XDG_CONFIG_HOME/powershell": config/powershell
-    paths:
-      pwsh:
-        locations: ["%ProgramFiles%/WindowsApps"]
-        candidate_count: 2
+    paths: [pwsh]
     commands:
-      version: ["$PSVersionTable.PSVersion.Major", "7"]
+      version: ["$PSVersionTable.PSVersion.Major", '^7\s*$']
       execution-policy: ["if ((Get-ExecutionPolicy -Scope CurrentUser) -ne 'Restricted') { 'configured' } else { 'restricted' }", configured]
       documents-loaders:
         - >-
