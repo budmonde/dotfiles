@@ -120,21 +120,10 @@ shift
 installer_apt_package "$package" "$@"
 ```
 
-A WinGet resource receives its package ID from the recipe:
-
-```powershell
-param(
-    [Parameter(Mandatory, Position = 0)][string]$PackageId,
-    [Parameter(Position = 1)][ValidateSet('status', 'apply', 'upgrade')][string]$Operation = 'apply',
-    [string]$RequestedVersion
-)
-
-Import-Module (Join-Path $env:DOTBOT_INSTALL_REPO_ROOT 'install\lib\lifecycle\PowerShell.psm1') -Force
-
-Invoke-DotbotInstaller {
-    Invoke-WinGetPackage -PackageId $PackageId -Operation $Operation -RequestedVersion $RequestedVersion
-}
-```
+Pass the package ID and optional `-RequestedVersion` to [the WinGet resource](resources/winget.ps1).
+It runs the entire operation, including status checks, without administrator privileges.
+An elevated setup session needs the same user's Explorer desktop to launch the resource unelevated.
+WinGet still selects the package scope and an installer may request elevation.
 
 A Flatpak resource installs an application from Flathub for the current user.
 Pass the Flatpak application ID and optionally use `--accept-command` to preserve an existing installation on PATH.
