@@ -269,7 +269,14 @@ def run_install(repo_root: Path, configs: Sequence[str], arguments: Sequence[str
     return run_dotbot(dotbot, invocation, cwd=repo_root, environment=environment)
 
 
-def run_test(repo_root: Path, configs: Sequence[str], arguments: Sequence[str]) -> int:
+def run_test(
+    repo_root: Path, suites: Sequence[Tuple[str, Sequence[str]]], arguments: Sequence[str]
+) -> int:
+    options = {argument.split("=", 1)[0] for argument in arguments}
+    if options.intersection({"--repository", "--suite"}):
+        raise RecipeError("Report names come from dotfiles and --recipe")
+    partial = options.intersection({"--check", "--list-checks", "--help", "-h", "--version"})
+    configs = [config for _, paths in suites for config in paths]
     initialize_envtest()
     environment = recipe_environment(repo_root, configs)
     if environment.get("DOTFILES_MACHINE_ID"):
@@ -277,37 +284,52 @@ def run_test(repo_root: Path, configs: Sequence[str], arguments: Sequence[str]) 
     else:
         environment.pop("ENVTEST_MACHINE_ID", None)
     environment["DOTFILES_ENVTEST_PATH"] = environment.get("PATH", "")
-    invocation = [
+    launcher = [
         "uv",
         "run",
         str(COMMON_ROOT / "tests" / "envtest_adapter.py"),
         str(COMMON_ROOT / "envtest" / "envtest.py"),
         "--root",
         str(repo_root),
+        "--repository",
+        "dotfiles",
     ]
-    for config in configs:
-        invocation.extend(("--config", str(repo_root / config)))
-    invocation.extend(arguments)
-    result = subprocess.run(
-        invocation,
-        cwd=str(repo_root),
-        check=False,
-        env={**environment, "DOTBOT_INSTALL_REPO_ROOT": str(repo_root.resolve())},
-    )
+
+    def invoke(paths: Sequence[str], suite: Optional[str] = None) -> int:
+        command = launcher.copy()
+        if suite is not None:
+            command.extend(("--suite", suite))
+        for path in paths:
+            command.extend(("--config", str(repo_root / path)))
+        return subprocess.run(
+            [*command, *arguments],
+            cwd=str(repo_root),
+            check=False,
+            env={**environment, "DOTBOT_INSTALL_REPO_ROOT": str(repo_root.resolve())},
+        ).returncode
+
+    if partial:
+        # A targeted selection can name checks in several recipes.
+        return invoke(configs)
+
+    status = 0
+    for name, paths in suites:
+        print("==> {}".format(name), flush=True)
+        code = invoke(paths, name)
+        if code not in {0, 1}:
+            return code
+        status = max(status, code)
+
     hook = environment.get("DOTFILES_TEST_POST_HOOK")
-    partial_or_listing = any(
-        argument.split("=", 1)[0] in {"--check", "--list-checks", "--help", "-h"}
-        for argument in arguments
-    )
-    if hook and result.returncode in {0, 1} and not partial_or_listing:
-        hook_environment = {**environment, "DOTFILES_TEST_EXIT_CODE": str(result.returncode)}
+    if hook:
+        hook_environment = {**environment, "DOTFILES_TEST_EXIT_CODE": str(status)}
         try:
             hook_result = subprocess.run([hook], cwd=str(repo_root), env=hook_environment, check=False)
             if hook_result.returncode:
                 print("warning: post-test hook exited with {}".format(hook_result.returncode), file=sys.stderr)
         except OSError as error:
             print("warning: could not run post-test hook: {}".format(error), file=sys.stderr)
-    return result.returncode
+    return status
 
 
 def propagate_returncode(returncode: int) -> int:
@@ -344,16 +366,20 @@ def main(
             if selectors is not None
             else read_machine_plan(root / ".install-recipes", recipes)
         )
-        if workflow == "install":
-            configs = install_configs(root, selection)
-            run = run_install
+        if workflow == "test":
+            suites = []
+            for recipe in selection:
+                paths = test_configs(root, [recipe])
+                if paths:
+                    suites.append((recipe.name, paths))
+            if suites:
+                return propagate_returncode(run_test(root, suites, remaining))
         else:
-            configs = test_configs(root, selection)
-            run = run_test
-        if not configs:
-            print("No selected recipes apply on this host.", file=sys.stderr)
-            return 0
-        return propagate_returncode(run(root, configs, remaining))
+            configs = install_configs(root, selection)
+            if configs:
+                return propagate_returncode(run_install(root, configs, remaining))
+        print("No selected recipes apply on this host.", file=sys.stderr)
+        return 0
     except (OSError, ValueError, RecipeError, subprocess.CalledProcessError) as error:
         print(str(error), file=sys.stderr)
         return 2

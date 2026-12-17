@@ -78,8 +78,12 @@ Use `--recipe` with either launcher to run a subset.
 Run `./test.sh --list-checks` to list the selected groups, `--check git` to run the Git group, or `--verbose` for diagnostics.
 On Windows, use `.\test.ps1` with the same options.
 
-Set `DOTFILES_TEST_POST_HOOK` to an executable path to run it after a completed suite, including one with failed checks.
-The hook takes no arguments and runs in the checkout with the suite’s environment and `DOTFILES_TEST_EXIT_CODE`.
+When `DOTFILES_MACHINE_ID` and `ENVTEST_LOG_DIRECTORY` are set, each selected recipe records changes in `<log-directory>/<machine-id>/dotfiles/<recipe-name>.jsonl`.
+The full plan and `--recipe dev` both use the numbered recipe name, so they update the same `dotfiles/10-dev.jsonl` history.
+Targeted checks and listings leave histories untouched.
+
+Set `DOTFILES_TEST_POST_HOOK` to an executable path to run it once after all selected recipes finish, including when checks fail.
+The hook takes no arguments and runs in the checkout with the test environment and the combined `DOTFILES_TEST_EXIT_CODE`.
 Targeted checks, listing, help, and invocation errors skip the hook.
 A hook failure preserves the test exit status.
 

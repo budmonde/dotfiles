@@ -1646,7 +1646,9 @@ class RecipeTests(unittest.TestCase):
                     self.assertEqual(ORCHESTRATE.main(arguments, root, "unix"), 0)
                     run.assert_not_called()
                     self.assertEqual(ORCHESTRATE.main(arguments + ["active"], root, "unix"), 0)
-                    run.assert_called_once_with(root, [f"recipes/08-active/{filename}"], [])
+                    files = [f"recipes/08-active/{filename}"]
+                    expected = [("08-active", files)] if workflow == "test" else files
+                    run.assert_called_once_with(root, expected, [])
 
             (platform / "before.conf.yaml").touch()
             (recipe / "test.conf.yaml").touch()
@@ -1931,7 +1933,7 @@ class RecipeTests(unittest.TestCase):
                 ), mock.patch.object(
                     ORCHESTRATE, "recipe_environment", return_value={**settings, "PATH": ""}
                 ), mock.patch.object(ORCHESTRATE.subprocess, "run") as run:
-                    ORCHESTRATE.run_test(REPO_ROOT, [], [])
+                    ORCHESTRATE.run_test(REPO_ROOT, [("00-base", ["recipes/00-base/test.conf.yaml"])], [])
                     child = run.call_args.kwargs["env"]
                     self.assertEqual(child.get("ENVTEST_MACHINE_ID"), identity)
                     self.assertEqual(child["ENVTEST_LOG_DIRECTORY"], "logs")
@@ -1957,7 +1959,7 @@ class RecipeTests(unittest.TestCase):
         ), mock.patch.object(ORCHESTRATE.subprocess, "run", return_value=result) as run:
             returncode = ORCHESTRATE.run_test(
                 REPO_ROOT,
-                ["recipes/00-base/test.conf.yaml"],
+                [("00-base", ["recipes/00-base/test.conf.yaml"])],
                 ["--list-checks"],
             )
 

@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import unittest
 from unittest import mock
 
@@ -25,8 +26,8 @@ class PostTestHookTests(unittest.TestCase):
         with mock.patch.object(orchestrate, "initialize_envtest"), mock.patch.object(
             orchestrate, "recipe_environment", return_value=environment,
         ), mock.patch.object(orchestrate.subprocess, "run", side_effect=results) as run, \
-             contextlib.redirect_stderr(output):
-            status = orchestrate.run_test(ROOT, [], list(arguments))
+             contextlib.redirect_stderr(output), contextlib.redirect_stdout(io.StringIO()):
+            status = orchestrate.run_test(ROOT, [("00-base", ["base.yaml"])], list(arguments))
         return status, run.call_args_list, output.getvalue()
 
     def test_disabled_by_default(self):
@@ -34,6 +35,57 @@ class PostTestHookTests(unittest.TestCase):
         self.assertEqual(status, 0)
         self.assertEqual(len(calls), 1)
         self.assertEqual(output, "")
+
+    def test_plan_and_recipe_use_the_same_suites_with_one_hook_per_run(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            (root / ".install-recipes").write_text("00-base\n10-dev\n", encoding="utf-8")
+            for name in ("00-base", "10-dev"):
+                recipe = root / "recipes" / name
+                recipe.mkdir(parents=True)
+                (recipe / "before.conf.yaml").touch()
+                (recipe / "test.conf.yaml").touch()
+            dev_dir = root / "recipes" / "10-dev"
+            (dev_dir / "windows.test.conf.yaml").touch()
+
+            def run(command, **kwargs):
+                status = 1 if "00-base" in command else 0
+                return subprocess.CompletedProcess(command, status)
+
+            def invoke(*arguments):
+                environment = {"PATH": os.defpath, "DOTFILES_TEST_POST_HOOK": "publish"}
+                with mock.patch.object(orchestrate, "initialize_envtest"), mock.patch.object(
+                    orchestrate, "recipe_environment", return_value=environment,
+                ), mock.patch.object(orchestrate.subprocess, "run", side_effect=run) as runner, \
+                     contextlib.redirect_stdout(io.StringIO()):
+                    status = orchestrate.main(["test", *arguments], root, "windows")
+                return status, runner.call_args_list
+
+            status, plan = invoke()
+            self.assertEqual(status, 1)
+            self.assertEqual(len(plan), 3)
+            self.assertIn("00-base", plan[0].args[0])
+            self.assertEqual(plan[-1].args[0], ["publish"])
+            self.assertEqual(plan[-1].kwargs["env"]["DOTFILES_TEST_EXIT_CODE"], "1")
+            status, single = invoke("--recipe", "dev")
+            self.assertEqual(status, 0)
+            self.assertEqual(len(single), 2)
+            dev = single[0].args[0]
+            self.assertEqual(plan[1].args[0], dev)
+            self.assertEqual(dev[dev.index("--repository"):], [
+                "--repository", "dotfiles", "--suite", "10-dev",
+                "--config", str(dev_dir / "test.conf.yaml"),
+                "--config", str(dev_dir / "windows.test.conf.yaml"),
+            ])
+            _, partial = invoke("--check", "git", "--check", "make")
+            self.assertEqual(len(partial), 1)
+            self.assertEqual(partial[0].args[0].count("--config"), 3)
+            self.assertNotIn("--suite", partial[0].args[0])
+
+    def test_manual_report_names_cannot_override_recipe_identity(self):
+        for option in ("--suite=default", "--repository=other"):
+            with self.subTest(option=option), self.assertRaises(orchestrate.RecipeError):
+                self.invoke(arguments=[option])
 
     def test_full_suite_hook_receives_context_on_success_and_failure(self):
         for test_status in (0, 1):
@@ -63,7 +115,7 @@ class PostTestHookTests(unittest.TestCase):
         for arguments, test_status in (
             (("--check", "git"), 0), (("--check=git",), 1),
             (("--list-checks",), 0), (("--help",), 0), (("-h",), 0),
-            (("--invalid",), 2), ((), -15),
+            (("--version",), 0), (("--invalid",), 2), ((), -15),
         ):
             with self.subTest(arguments=arguments, test_status=test_status):
                 status, calls, output = self.invoke(arguments=arguments, test_status=test_status)
